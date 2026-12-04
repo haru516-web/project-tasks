@@ -121,6 +121,9 @@
   .new-proj { display:flex; gap:8px; margin-top:6px; }
   .new-proj input { flex:1; background:var(--surface); border:1px solid var(--border); border-radius:10px; color:var(--text); padding:11px; font-size:15px; }
   .new-proj button { background:var(--surface); border:1px solid var(--border); color:var(--text); border-radius:10px; padding:11px 14px; font-size:14px; cursor:pointer; }
+  .tnum { color:var(--dim); font-size:13px; font-weight:600; margin-right:6px; }
+  .card-tools { display:flex; justify-content:flex-end; padding:8px 16px 0; }
+  .card-tools .mv { font-size:12px; padding:5px 10px; }
   .dragging { position:relative; z-index:30; box-shadow:0 10px 28px rgba(0,0,0,.28); }
   body.proj-drag .project .card { display:none; }
   body.proj-drag .new-proj { display:none; }
@@ -200,7 +203,8 @@ var UIKEY = "projectTasksUiV1";
 var savedUi = {};
 try { savedUi = JSON.parse(localStorage.getItem(UIKEY) || "{}"); } catch(e) { savedUi = {}; }
 var closedA = savedUi.closedA || {};
-function saveUi(){ try { localStorage.setItem(UIKEY, JSON.stringify({ closedA: closedA })); } catch(e){} }
+var hideDone = savedUi.hideDone || {};
+function saveUi(){ try { localStorage.setItem(UIKEY, JSON.stringify({ closedA: closedA, hideDone: hideDone })); } catch(e){} }
 var ui = { memoFor: null, memoText: "", view: "project", formFor: null, editFor: null, formTitle: "", formStatus: "normal", formAssignee: "unassigned", formPriority: "none", formError: "", delConfirm: null, completing: {} };
 
 // localStorage is now only a backup cache of the last known Supabase state.
@@ -215,7 +219,7 @@ function readLocal(){
 }
 function seedLocal(){
   var s = JSON.parse(JSON.stringify(SEED));
-  s.tasks.forEach(function(t, i){ t.id = 1000 + i; t.priority = null; t.done = false; });
+  s.tasks.forEach(function(t, i){ t.id = 1000 + i; t.priority = null; t.done = false; t.completedAt = null; t.number = null; });
   s.memos = [];
   return s;
 }
@@ -226,10 +230,18 @@ function projName(pid){ for (var i=0;i<state.projects.length;i++) if (state.proj
 function holdCount(ts){ return ts.filter(function(t){ return t.hold; }).length; }
 
 // --- row <-> local mapping ---
-function rowToProject(r){ return { id: r.id, name: r.name, open: !!r.is_open }; }
-function rowToTask(r){ return { id: r.id, projectId: r.project_id, title: r.title, assignee: r.assignee || "unassigned", hold: r.status === "hold", priority: r.priority || null, done: !!r.completed }; }
+function rowToProject(r){ return { id: r.id, name: r.name, open: !!r.is_open, nextTaskNumber: (r.next_task_number != null ? r.next_task_number : null) }; }
+function rowToTask(r){ return { id: r.id, projectId: r.project_id, title: r.title, assignee: r.assignee || "unassigned", hold: r.status === "hold", priority: r.priority || null, done: !!r.completed, completedAt: r.completed_at || null, number: (r.number != null ? r.number : null) }; }
 function rowToMemo(r){ return { id: r.id, projectId: r.project_id, text: r.text }; }
-function taskToRow(t, sortOrder){ return { project_id: t.projectId, title: t.title, assignee: t.assignee || "unassigned", status: t.hold ? "hold" : "active", priority: t.priority || null, completed: !!t.done, sort_order: sortOrder }; }
+function taskToRow(t, sortOrder){ return { project_id: t.projectId, title: t.title, assignee: t.assignee || "unassigned", status: t.hold ? "hold" : "active", priority: t.priority || null, completed: !!t.done, completed_at: t.done ? (t.completedAt || new Date().toISOString()) : null, number: (t.number != null ? t.number : null), sort_order: sortOrder }; }
+function nextNumberFor(pid){
+  var proj = null;
+  state.projects.forEach(function(p){ if (p.id === pid) proj = p; });
+  if (proj && proj.nextTaskNumber != null) return proj.nextTaskNumber;
+  var max = 0;
+  projTasks(pid).forEach(function(t){ if (t.number != null && t.number > max) max = t.number; });
+  return max + 1;
+}
 
 // --- Supabase helpers ---
 async function q(p){ var r = await p; if (r && r.error) throw r.error; return r ? r.data : null; }
@@ -247,22 +259,83 @@ async function reloadState(){
   try { state = await fetchAll(); cacheSave(); return true; } catch(e) { return false; }
 }
 
+// Completed-task retention sweep (runs once at startup):
+// - tasks completed more than 7 days ago are deleted from Supabase + state
+// - completed tasks with no completed_at (legacy rows) are NOT deleted;
+//   their completed_at is set to now, starting their 1-week clock.
+// Any failure (offline etc.) is ignored so loading continues normally.
+async function cleanupCompletedTasks(){
+  if (!sb || !state || !state.tasks) return;
+  try {
+    var now = Date.now();
+    var cutoffIso = new Date(now - 7 * 24 * 60 * 60 * 1000).toISOString();
+    var nowIso = new Date(now).toISOString();
+    var expired = state.tasks.filter(function(t){ return t.done && t.completedAt && Date.parse(t.completedAt) < Date.parse(cutoffIso); });
+    if (expired.length) {
+      await q(sb.from("tasks").delete().eq("completed", true).lt("completed_at", cutoffIso));
+      var expiredIds = {};
+      expired.forEach(function(t){ expiredIds[t.id] = true; });
+      state.tasks = state.tasks.filter(function(t){ return !expiredIds[t.id]; });
+    }
+    var legacy = state.tasks.filter(function(t){ return t.done && !t.completedAt; });
+    if (legacy.length) {
+      await q(sb.from("tasks").update({ completed_at: nowIso }).eq("completed", true).is("completed_at", null));
+      legacy.forEach(function(t){ t.completedAt = nowIso; });
+    }
+  } catch(e) { /* sweep is best-effort: ignore and continue loading */ }
+}
+
+// Safety backfill for per-project task numbers: any task whose number is
+// null gets the next number for its project (in fetched order, continuing
+// from the project's current max), written back to Supabase together with
+// the project's next_task_number. Failures are silent — those tasks simply
+// display without a number until a later successful load.
+async function backfillTaskNumbers(){
+  if (!sb || !state || !state.tasks) return;
+  if (!state.tasks.some(function(t){ return t.number == null; })) return;
+  try {
+    var byProj = {};
+    state.projects.forEach(function(p){
+      var max = 0;
+      projTasks(p.id).forEach(function(t){ if (t.number != null && t.number > max) max = t.number; });
+      byProj[p.id] = max + 1;
+    });
+    var touched = {};
+    for (var i = 0; i < state.tasks.length; i++) {
+      var t = state.tasks[i];
+      if (t.number != null) continue;
+      if (byProj[t.projectId] == null) byProj[t.projectId] = 1;
+      t.number = byProj[t.projectId]++;
+      touched[t.projectId] = true;
+      await dbUpdateTask(t.id, { number: t.number });
+    }
+    for (var pid in touched) {
+      var npid = parseInt(pid, 10);
+      await dbUpdateProject(npid, { next_task_number: byProj[pid] });
+      state.projects.forEach(function(p){ if (p.id === npid) p.nextTaskNumber = byProj[pid]; });
+    }
+  } catch(e) { /* best-effort: continue silently */ }
+}
+
 // One-time migration: upload a local dataset (device localStorage or SEED)
 // into an empty Supabase, building an old-id -> new-id map for projects.
 async function migrateToSupabase(src){
   var idMap = {};
   var i, t, m, row;
+  var taskCounts = {};
+  (src.tasks || []).forEach(function(x){ taskCounts[x.projectId] = (taskCounts[x.projectId] || 0) + 1; });
   for (i = 0; i < src.projects.length; i++) {
     var p = src.projects[i];
     row = await q(sb.from("projects").insert({ name: p.name, sort_order: i, is_open: p.open !== false }).select().single());
     idMap[p.id] = row.id;
+    await q(sb.from("projects").update({ next_task_number: (taskCounts[p.id] || 0) + 1 }).eq("id", row.id));
   }
   var counters = {};
   for (i = 0; i < src.tasks.length; i++) {
     t = src.tasks[i];
     if (idMap[t.projectId] == null) continue;
     var so = counters[t.projectId] || 0; counters[t.projectId] = so + 1;
-    await q(sb.from("tasks").insert(taskToRow({ projectId: idMap[t.projectId], title: t.title, assignee: t.assignee, hold: t.hold, priority: t.priority, done: t.done }, so)));
+    await q(sb.from("tasks").insert(taskToRow({ projectId: idMap[t.projectId], title: t.title, assignee: t.assignee, hold: t.hold, priority: t.priority, done: t.done, completedAt: t.completedAt || null, number: so + 1 }, so)));
   }
   counters = {};
   var memos = src.memos || [];
@@ -314,7 +387,7 @@ function taskRow(t, showProj) {
   var cls = "task" + (done ? " done" : (t.hold ? " held" : "")) + ((t.priority && PRIO[t.priority] && !t.hold && !done) ? " prio-" + t.priority : "");
   var h = '<div class="' + cls + '">'
     + '<input type="checkbox" data-act="done" data-id="' + t.id + '"' + (done ? " checked" : "") + '>'
-    + '<div class="t-main"><span class="t-title">' + esc(t.title) + '</span>';
+    + '<div class="t-main">' + (t.number != null ? '<span class="tnum">#' + t.number + '</span>' : '') + '<span class="t-title">' + esc(t.title) + '</span>';
   if (!done && t.priority && PRIO[t.priority]) h += '<span class="pbadge ' + t.priority + '">' + PRIO[t.priority].label + '</span>';
   if (!done && t.hold) h += '<span class="badge-hold">保留</span>';
   h += '<div class="meta"><span class="pill" style="background:color-mix(in srgb, ' + c + ' 13%, transparent); color:' + c + '"><span class="dot" style="background:' + c + '"></span>' + esc(LABEL[t.assignee] || t.assignee) + '</span>';
@@ -464,10 +537,11 @@ function render() {
       h += '</div>';
       if (p.open) {
         h += '<div class="card">';
+        h += '<div class="card-tools"><button class="mv" data-act="toggledone" data-id="' + p.id + '">' + (hideDone[p.id] ? '済も表示' : '残タスクのみ表示') + '</button></div>';
         if (!ts.length) h += '<div class="empty">タスクなし</div>';
         if (ats.length) { h += '<div class="tasks-active">'; sortByPrio(ats).forEach(function(t){ h += taskRow(t, false); }); h += '</div>'; }
         var dts = ts.filter(function(t){ return t.done; });
-        if (dts.length) { h += '<div class="tasks-done">'; dts.forEach(function(t){ h += taskRow(t, false); }); h += '</div>'; }
+        if (dts.length && !hideDone[p.id]) { h += '<div class="tasks-done">'; dts.forEach(function(t){ h += taskRow(t, false); }); h += '</div>'; }
         h += memoSection(p);
         if (ui.formFor === p.id) h += addForm(p);
         else h += '<button class="add-row" data-act="openform" data-id="' + p.id + '">＋ タスクを追加</button>';
@@ -535,6 +609,7 @@ mainEl.addEventListener("click", async function(ev){
   var id = parseInt(el.getAttribute("data-id"), 10);
   var v = el.getAttribute("data-v");
   if (act === "tab") { ui.view = v; render(); }
+  else if (act === "toggledone") { if (hideDone[id]) delete hideDone[id]; else hideDone[id] = true; saveUi(); renderAnchored(id); }
   else if (act === "toggle") {
     var tp = null;
     state.projects.forEach(function(p){ if (p.id === id) { p.open = !p.open; tp = p; } });
@@ -588,13 +663,19 @@ mainEl.addEventListener("click", async function(ev){
   else if (act === "submittask") {
     var title = ui.formTitle.trim();
     if (!title) { ui.formError = "タスク名を入力してください"; renderAnchored(id); return; }
-    var nt = { projectId: id, title: title, assignee: ui.formAssignee, hold: ui.formStatus === "hold", priority: ui.formPriority === "none" ? null : ui.formPriority, done: false };
+    var nt = { projectId: id, title: title, assignee: ui.formAssignee, hold: ui.formStatus === "hold", priority: ui.formPriority === "none" ? null : ui.formPriority, done: false, completedAt: null };
     var ntOrder = projTasks(id).length;
+    var ntNum = nextNumberFor(id);
+    nt.number = ntNum;
+    var ntProj = null;
+    state.projects.forEach(function(p){ if (p.id === id) ntProj = p; });
     ui.formFor = null; ui.formTitle = ""; ui.formError = "";
-    if (!sb) { nt.id = Date.now(); state.tasks.push(nt); cacheSave(); setSync("offline"); renderAnchored(id); return; }
+    if (!sb) { nt.id = Date.now(); state.tasks.push(nt); if (ntProj) ntProj.nextTaskNumber = ntNum + 1; cacheSave(); setSync("offline"); renderAnchored(id); return; }
     setSync("syncing");
     try {
       var nrow = await q(sb.from("tasks").insert(taskToRow(nt, ntOrder)).select().single());
+      await dbUpdateProject(id, { next_task_number: ntNum + 1 });
+      if (ntProj) ntProj.nextTaskNumber = ntNum + 1;
       state.tasks.push(rowToTask(nrow)); cacheSave(); syncNote = ""; setSync("synced"); renderAnchored(id);
     } catch(e) { await handleSyncError(e, id); }
   }
@@ -652,9 +733,9 @@ mainEl.addEventListener("change", async function(ev){
   if (el.getAttribute && el.getAttribute("data-act") === "done") {
     var id = parseInt(el.getAttribute("data-id"), 10);
     var dt = null;
-    state.tasks.forEach(function(t){ if (t.id === id) { t.done = !t.done; dt = t; } });
+    state.tasks.forEach(function(t){ if (t.id === id) { t.done = !t.done; t.completedAt = t.done ? new Date().toISOString() : null; dt = t; } });
     cacheSave(); render();
-    if (dt) bgSync(function(){ return dbUpdateTask(id, { completed: dt.done }); });
+    if (dt) bgSync(function(){ return dbUpdateTask(id, { completed: dt.done, completed_at: dt.completedAt }); });
   }
 });
 
@@ -767,6 +848,8 @@ async function init(){
       await migrateToSupabase(local || seedLocal());
       state = await fetchAll();
     }
+    await cleanupCompletedTasks();
+    await backfillTaskNumbers();
     cacheSave(); syncNote = ""; syncStatus = "synced";
   } catch(e) {
     state = local || seedLocal(); cacheSave();

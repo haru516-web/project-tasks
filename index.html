@@ -138,6 +138,10 @@
   .tmemo-sec .memo-form .add { flex:1; background:var(--accent); color:var(--accent-text); border:none; border-radius:9px; padding:7px; font-size:13px; font-weight:600; cursor:pointer; }
   .tmemo-sec .memo-form .cancel { background:transparent; border:1px solid var(--border); color:var(--dim); border-radius:9px; padding:7px 12px; font-size:13px; cursor:pointer; }
   .tnum { color:var(--dim); font-size:13px; font-weight:600; margin-right:6px; }
+  .add-area { display:flex; }
+  .add-area .add-row { flex:1; width:auto; border-top:none; text-align:center; }
+  .add-area .memo-add-row { flex:1; text-align:center; font-size:14px; padding:12px 16px; }
+  .top-form .add-form, .top-form .memo-sec { border-top:none; }
   .done-head { display:flex; align-items:center; gap:8px; width:100%; background:none; border:none; border-top:1px solid var(--border); color:var(--dim); font-size:13px; font-weight:700; padding:10px 16px; cursor:pointer; text-align:left; }
   .done-head .chev-s { font-size:10px; }
   .card-tools { display:flex; justify-content:flex-end; padding:8px 16px 0; }
@@ -459,14 +463,17 @@ function memoSection(p) {
   ms.forEach(function(m){
     h += '<div class="memo-item"><span class="memo-text">' + esc(m.text) + '</span><button class="memo-del" data-act="delmemo" data-id="' + m.id + '">削除</button></div>';
   });
-  if (ui.memoFor === p.id) {
-    h += '<div class="memo-form"><textarea id="memoText" placeholder="メモを入力">' + esc(ui.memoText) + '</textarea>'
-      + '<div class="row"><button class="add" data-act="submitmemo" data-id="' + p.id + '">メモを追加</button><button class="cancel" data-act="closememo">やめる</button></div></div>';
-  } else {
-    h += '<button class="memo-add-row" data-act="openmemo" data-id="' + p.id + '">＋ メモを追加</button>';
-  }
   h += '</div>';
   return h;
+}
+function memoFormHtml(p) {
+  return '<div class="memo-form"><textarea id="memoText" placeholder="メモを入力">' + esc(ui.memoText) + '</textarea>'
+    + '<div class="row"><button class="add" data-act="submitmemo" data-id="' + p.id + '">メモを追加</button><button class="cancel" data-act="closememo">やめる</button></div></div>';
+}
+function addArea(p) {
+  if (ui.formFor === p.id) return '<div class="top-form">' + addForm(p) + '</div>';
+  if (ui.memoFor === p.id) return '<div class="top-form"><div class="memo-sec">' + memoFormHtml(p) + '</div></div>';
+  return '<div class="add-area"><button class="add-row" data-act="openform" data-id="' + p.id + '">＋ タスクを追加</button><button class="memo-add-row" data-act="openmemo" data-id="' + p.id + '">＋ メモを追加</button></div>';
 }
 function addForm(p) {
   var isHold = ui.formStatus === "hold";
@@ -594,17 +601,15 @@ function render() {
       h += '</div>';
       if (p.open) {
         h += '<div class="card">';
-        h += '<div class="card-tools"><button class="mv" data-act="toggledone" data-id="' + p.id + '">' + (hideDone[p.id] ? '済も表示' : '残タスクのみ表示') + '</button></div>';
+        h += addArea(p);
         if (!ts.length) h += '<div class="empty">タスクなし</div>';
         if (ats.length) { h += '<div class="tasks-active">'; sortByPrio(ats).forEach(function(t){ h += taskRow(t, false); }); h += '</div>'; }
         var dts = ts.filter(function(t){ return t.done; });
-        if (dts.length && !hideDone[p.id]) {
+        if (dts.length) {
           h += '<button class="done-head" data-act="toggledoneopen" data-id="' + p.id + '"><span class="chev-s">' + (doneOpen[p.id] ? '▼' : '▶') + '</span>対応済み（' + dts.length + '件）</button>';
           if (doneOpen[p.id]) { h += '<div class="tasks-done">'; dts.forEach(function(t){ h += taskRow(t, false); }); h += '</div>'; }
         }
         h += memoSection(p);
-        if (ui.formFor === p.id) h += addForm(p);
-        else h += '<button class="add-row" data-act="openform" data-id="' + p.id + '">＋ タスクを追加</button>';
         h += '</div>';
       }
       h += '</section>';
@@ -621,7 +626,7 @@ function render() {
       var isClosed = !!closedA[k];
       h += '<div class="g-head" data-ahead="' + k + '"><button class="chev" data-act="atoggle" data-v="' + k + '">' + (isClosed ? '▶' : '▼') + '</button><span class="dot" style="background:' + c + '"></span><span class="g-name">' + esc(LABEL[k]) + '</span>'
         + (isClosed && ats.length ? '<span class="nbadge">' + ats.length + '</span>' : '')
-        + '<span class="g-count">' + ats.length + ' 件' + (w ? '（対応中 ' + w + '）' : '') + (m ? '（保留 ' + m + '）' : '') + '</span></div>';
+        + '<span class="g-count">' + ats.length + ' 件</span></div>';
       if (!isClosed) {
         h += '<div class="card">';
         sortByPrio(ats).forEach(function(t){ h += taskRow(t, true); });
@@ -670,7 +675,6 @@ mainEl.addEventListener("click", async function(ev){
   var id = parseInt(el.getAttribute("data-id"), 10);
   var v = el.getAttribute("data-v");
   if (act === "tab") { ui.view = v; render(); }
-  else if (act === "toggledone") { if (hideDone[id]) delete hideDone[id]; else hideDone[id] = true; saveUi(); renderAnchored(id); }
   else if (act === "toggledoneopen") { if (doneOpen[id]) delete doneOpen[id]; else doneOpen[id] = true; saveUi(); renderAnchored(id); }
   else if (act === "toggle") {
     var tp = null;

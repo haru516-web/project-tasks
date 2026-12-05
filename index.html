@@ -501,8 +501,16 @@ function addForm(p) {
 }
 
 function sortByPrio(ts) {
+  // Display order: non-hold tasks first by priority (red > yellow > green > none),
+  // then hold tasks at the bottom ignoring priority (manual order kept).
+  // Completed tasks are rendered separately below both groups.
   var rank = { red: 0, yellow: 1, green: 2 };
-  return ts.slice().sort(function(a, b){ return (rank[a.priority] !== undefined ? rank[a.priority] : 3) - (rank[b.priority] !== undefined ? rank[b.priority] : 3); });
+  return ts.slice().sort(function(a, b){
+    var ah = a.hold ? 1 : 0, bh = b.hold ? 1 : 0;
+    if (ah !== bh) return ah - bh;
+    if (ah === 1) return 0;
+    return (rank[a.priority] !== undefined ? rank[a.priority] : 3) - (rank[b.priority] !== undefined ? rank[b.priority] : 3);
+  });
 }
 function moveTask(id, dir) {
   var t = null;

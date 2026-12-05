@@ -57,6 +57,8 @@
   .p-count { color:var(--dim); font-size:13px; white-space:nowrap; }
   .nbadge { flex:none; min-width:23px; height:23px; border-radius:999px; background:#dc2626; color:#fff; font-size:13px; font-weight:700; display:inline-flex; align-items:center; justify-content:center; padding:0 7px; }
   .del-link { background:var(--surface); border:1px solid var(--border); border-radius:8px; color:var(--dim); font-size:13px; cursor:pointer; padding:6px 12px; flex:none; }
+  .p-edit-input { flex:1; min-width:0; font-size:16px; font-weight:700; padding:7px 10px; border:1px solid var(--border); border-radius:8px; background:var(--surface); color:var(--text); }
+  .p-save { background:var(--accent); color:#fff; border:none; border-radius:8px; padding:7px 12px; font-size:13px; cursor:pointer; flex:none; }
   .del-confirm { display:flex; gap:6px; align-items:center; }
   .del-yes { background:var(--danger); color:#fff; border:none; border-radius:8px; padding:6px 12px; font-size:13px; cursor:pointer; }
   .del-no { background:var(--surface); color:var(--text); border:1px solid var(--border); border-radius:8px; padding:6px 12px; font-size:13px; cursor:pointer; }
@@ -230,7 +232,7 @@ var closedA = savedUi.closedA || {};
 var hideDone = savedUi.hideDone || {};
 var doneOpen = savedUi.doneOpen || {};
 function saveUi(){ try { localStorage.setItem(UIKEY, JSON.stringify({ closedA: closedA, hideDone: hideDone, doneOpen: doneOpen })); } catch(e){} }
-var ui = { memoFor: null, memoText: "", taskMemoFor: null, taskMemoText: "", view: "project", formFor: null, editFor: null, formTitle: "", formStatus: "normal", formAssignee: "unassigned", formPriority: "none", formError: "", delConfirm: null, delTaskConfirm: null, completing: {} };
+var ui = { memoFor: null, memoText: "", taskMemoFor: null, taskMemoText: "", view: "project", formFor: null, editFor: null, formTitle: "", formStatus: "normal", formAssignee: "unassigned", formPriority: "none", formError: "", delConfirm: null, delTaskConfirm: null, editProjFor: null, completing: {} };
 
 // localStorage is now only a backup cache of the last known Supabase state.
 function cacheSave(){ try { localStorage.setItem(KEY, JSON.stringify(state)); } catch(e){} }
@@ -592,13 +594,20 @@ function render() {
     state.projects.forEach(function(p){
       var ts = projTasks(p.id), ats = ts.filter(function(t){ return !t.done; }), m = holdCount(ats), w = workCount(ats);
       h += '<section class="project" data-pid="' + p.id + '"><div class="p-head" data-head="' + p.id + '">'
-        + '<button class="chev" data-act="toggle" data-id="' + p.id + '">' + (p.open ? '▼' : '▶') + '</button>'
-        + '<span class="p-name">' + esc(p.name) + '</span>'
-        + (!p.open && ats.length ? '<span class="nbadge">' + ats.length + '</span>' : '');
-      if (ui.delConfirm === p.id) {
-        h += '<span class="del-confirm"><button class="del-yes" data-act="delproj-yes" data-id="' + p.id + '">削除する</button><button class="del-no" data-act="delproj-no">やめる</button></span>';
+        + '<button class="chev" data-act="toggle" data-id="' + p.id + '">' + (p.open ? '▼' : '▶') + '</button>';
+      if (ui.editProjFor === p.id) {
+        h += '<input type="text" class="p-edit-input" id="editProjName" data-act="pnameinput" value="' + esc(p.name) + '">'
+          + '<button class="p-save" data-act="editproj-save" data-id="' + p.id + '">保存</button>'
+          + '<button class="del-no" data-act="editproj-no">やめる</button>';
       } else {
-        h += '<button class="del-link" data-act="delproj" data-id="' + p.id + '">削除</button>';
+        h += '<span class="p-name">' + esc(p.name) + '</span>'
+          + (!p.open && ats.length ? '<span class="nbadge">' + ats.length + '</span>' : '');
+        if (ui.delConfirm === p.id) {
+          h += '<span class="del-confirm"><button class="del-yes" data-act="delproj-yes" data-id="' + p.id + '">削除する</button><button class="del-no" data-act="delproj-no">やめる</button></span>';
+        } else {
+          h += '<button class="del-link" data-act="editproj" data-id="' + p.id + '">編集</button>';
+          h += '<button class="del-link" data-act="delproj" data-id="' + p.id + '">削除</button>';
+        }
       }
       h += '</div>';
       if (p.open) {
@@ -683,6 +692,20 @@ mainEl.addEventListener("click", async function(ev){
     state.projects.forEach(function(p){ if (p.id === id) { p.open = !p.open; tp = p; } });
     cacheSave(); render();
     if (tp) bgSync(function(){ return dbUpdateProject(id, { is_open: tp.open }); });
+  }
+  else if (act === "pnameinput") { /* project name field: swallow the click so the header does not toggle */ }
+  else if (act === "editproj") { ui.editProjFor = id; ui.delConfirm = null; render(); }
+  else if (act === "editproj-no") { ui.editProjFor = null; render(); }
+  else if (act === "editproj-save") {
+    var nameEl = document.getElementById("editProjName");
+    var newName = nameEl ? nameEl.value.trim() : "";
+    ui.editProjFor = null;
+    if (newName) {
+      var ep = null;
+      state.projects.forEach(function(p){ if (p.id === id) { p.name = newName; ep = p; } });
+      cacheSave(); render();
+      if (ep) bgSync(function(){ return dbUpdateProject(id, { name: newName }); });
+    } else { render(); }
   }
   else if (act === "delproj") { ui.delConfirm = id; render(); }
   else if (act === "delproj-no") { ui.delConfirm = null; render(); }

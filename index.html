@@ -138,6 +138,8 @@
   .tmemo-sec .memo-form .add { flex:1; background:var(--accent); color:var(--accent-text); border:none; border-radius:9px; padding:7px; font-size:13px; font-weight:600; cursor:pointer; }
   .tmemo-sec .memo-form .cancel { background:transparent; border:1px solid var(--border); color:var(--dim); border-radius:9px; padding:7px 12px; font-size:13px; cursor:pointer; }
   .tnum { color:var(--dim); font-size:13px; font-weight:600; margin-right:6px; }
+  .done-head { display:flex; align-items:center; gap:8px; width:100%; background:none; border:none; border-top:1px solid var(--border); color:var(--dim); font-size:13px; font-weight:700; padding:10px 16px; cursor:pointer; text-align:left; }
+  .done-head .chev-s { font-size:10px; }
   .card-tools { display:flex; justify-content:flex-end; padding:8px 16px 0; }
   .card-tools .mv { font-size:12px; padding:5px 10px; }
   .dragging { position:relative; z-index:30; box-shadow:0 10px 28px rgba(0,0,0,.28); }
@@ -220,7 +222,8 @@ var savedUi = {};
 try { savedUi = JSON.parse(localStorage.getItem(UIKEY) || "{}"); } catch(e) { savedUi = {}; }
 var closedA = savedUi.closedA || {};
 var hideDone = savedUi.hideDone || {};
-function saveUi(){ try { localStorage.setItem(UIKEY, JSON.stringify({ closedA: closedA, hideDone: hideDone })); } catch(e){} }
+var doneOpen = savedUi.doneOpen || {};
+function saveUi(){ try { localStorage.setItem(UIKEY, JSON.stringify({ closedA: closedA, hideDone: hideDone, doneOpen: doneOpen })); } catch(e){} }
 var ui = { memoFor: null, memoText: "", taskMemoFor: null, taskMemoText: "", view: "project", formFor: null, editFor: null, formTitle: "", formStatus: "normal", formAssignee: "unassigned", formPriority: "none", formError: "", delConfirm: null, completing: {} };
 
 // localStorage is now only a backup cache of the last known Supabase state.
@@ -594,7 +597,10 @@ function render() {
         if (!ts.length) h += '<div class="empty">タスクなし</div>';
         if (ats.length) { h += '<div class="tasks-active">'; sortByPrio(ats).forEach(function(t){ h += taskRow(t, false); }); h += '</div>'; }
         var dts = ts.filter(function(t){ return t.done; });
-        if (dts.length && !hideDone[p.id]) { h += '<div class="tasks-done">'; dts.forEach(function(t){ h += taskRow(t, false); }); h += '</div>'; }
+        if (dts.length && !hideDone[p.id]) {
+          h += '<button class="done-head" data-act="toggledoneopen" data-id="' + p.id + '"><span class="chev-s">' + (doneOpen[p.id] ? '▼' : '▶') + '</span>対応済み（' + dts.length + '件）</button>';
+          if (doneOpen[p.id]) { h += '<div class="tasks-done">'; dts.forEach(function(t){ h += taskRow(t, false); }); h += '</div>'; }
+        }
         h += memoSection(p);
         if (ui.formFor === p.id) h += addForm(p);
         else h += '<button class="add-row" data-act="openform" data-id="' + p.id + '">＋ タスクを追加</button>';
@@ -664,6 +670,7 @@ mainEl.addEventListener("click", async function(ev){
   var v = el.getAttribute("data-v");
   if (act === "tab") { ui.view = v; render(); }
   else if (act === "toggledone") { if (hideDone[id]) delete hideDone[id]; else hideDone[id] = true; saveUi(); renderAnchored(id); }
+  else if (act === "toggledoneopen") { if (doneOpen[id]) delete doneOpen[id]; else doneOpen[id] = true; saveUi(); renderAnchored(id); }
   else if (act === "toggle") {
     var tp = null;
     state.projects.forEach(function(p){ if (p.id === id) { p.open = !p.open; tp = p; } });

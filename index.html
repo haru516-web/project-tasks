@@ -87,7 +87,9 @@
   .badge-hold { display:inline-block; background:var(--hold-strong); color:#fff; font-size:11px; font-weight:600; border-radius:6px; padding:1px 7px; margin-left:8px; vertical-align:2px; }
   .badge-work { display:inline-block; background:var(--work-strong); color:#fff; font-size:11px; font-weight:600; border-radius:6px; padding:1px 7px; margin-left:8px; vertical-align:2px; }
   .meta { display:flex; flex-wrap:wrap; gap:6px; margin-top:6px; align-items:center; }
-  .pill { display:inline-flex; align-items:center; gap:6px; font-size:12px; border-radius:999px; padding:3px 10px; }
+  .pill { display:inline-flex; align-items:center; gap:6px; font-size:12px; border-radius:999px; padding:3px 10px; white-space:nowrap; }
+  .t-actions { display:flex; gap:8px; flex-wrap:wrap; margin-top:8px; }
+  .t-actions .hold-btn, .t-actions .work-btn { align-self:auto; }
   .pill .dot { width:8px; height:8px; border-radius:999px; flex:none; }
   .proj-pill { border:1px solid var(--border); color:var(--dim); font-size:12px; border-radius:999px; padding:3px 10px; }
   .hold-btn { flex:none; background:transparent; border:1px solid var(--border); color:var(--dim); border-radius:999px; font-size:12px; padding:6px 12px; cursor:pointer; }
@@ -431,12 +433,12 @@ function taskRow(t, showProj) {
     h += '<button class="memo-del" data-act="deltask" data-id="' + t.id + '">削除</button>';
   }
   h += '</div>';
+  if (!done) {
+    h += '<div class="t-actions"><button class="hold-btn' + (t.hold ? ' on' : '') + '" data-act="hold" data-id="' + t.id + '">' + (t.hold ? '保留を解除' : '保留にする') + '</button>';
+    h += '<button class="work-btn' + (t.working ? ' on' : '') + '" data-act="work" data-id="' + t.id + '">' + (t.working ? '対応中を解除' : '対応中にする') + '</button></div>';
+  }
   h += taskMemoSection(t);
   h += '</div>';
-  if (!done) {
-    h += '<button class="hold-btn' + (t.hold ? ' on' : '') + '" data-act="hold" data-id="' + t.id + '">' + (t.hold ? '保留を解除' : '保留にする') + '</button>';
-    h += '<button class="work-btn' + (t.working ? ' on' : '') + '" data-act="work" data-id="' + t.id + '">' + (t.working ? '対応中を解除' : '対応中にする') + '</button>';
-  }
   h += '</div>';
   return h;
 }

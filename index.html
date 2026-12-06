@@ -232,7 +232,7 @@ var closedA = savedUi.closedA || {};
 var hideDone = savedUi.hideDone || {};
 var doneOpen = savedUi.doneOpen || {};
 function saveUi(){ try { localStorage.setItem(UIKEY, JSON.stringify({ closedA: closedA, hideDone: hideDone, doneOpen: doneOpen })); } catch(e){} }
-var ui = { memoFor: null, memoText: "", taskMemoFor: null, taskMemoText: "", view: "project", formFor: null, editFor: null, formTitle: "", formStatus: "normal", formAssignee: "unassigned", formPriority: "none", formError: "", delConfirm: null, delTaskConfirm: null, editProjFor: null, completing: {} };
+var ui = { memoFor: null, memoText: "", taskMemoFor: null, taskMemoText: "", view: "project", formFor: null, editFor: null, formTitle: "", formStatus: "normal", formAssignee: "unassigned", formPriority: "none", formError: "", delConfirm: null, delTaskConfirm: null, editProjFor: null, editMemoFor: null, editMemoText: "", editTaskMemoFor: null, editTaskMemoText: "", completing: {} };
 
 // localStorage is now only a backup cache of the last known Supabase state.
 function cacheSave(){ try { localStorage.setItem(KEY, JSON.stringify(state)); } catch(e){} }
@@ -449,7 +449,12 @@ function taskMemoSection(t) {
   var ms = state.taskMemos.filter(function(m){ return m.taskId === t.id; });
   var h = '<div class="tmemo-sec">';
   ms.forEach(function(m){
-    h += '<div class="memo-item"><span class="memo-text">' + esc(m.text) + '</span><button class="memo-del" data-act="deltaskmemo" data-id="' + m.id + '">削除</button></div>';
+    if (ui.editTaskMemoFor === m.id) {
+      h += '<div class="memo-form"><textarea id="editTaskMemoText" placeholder="メモを入力">' + esc(ui.editTaskMemoText) + '</textarea>'
+        + '<div class="row"><button class="add" data-act="savetaskmemo" data-id="' + m.id + '">保存</button><button class="cancel" data-act="canceledittaskmemo">やめる</button></div></div>';
+    } else {
+      h += '<div class="memo-item"><span class="memo-text">' + esc(m.text) + '</span><button class="memo-del" data-act="edittaskmemo" data-id="' + m.id + '">編集</button><button class="memo-del" data-act="deltaskmemo" data-id="' + m.id + '">削除</button></div>';
+    }
   });
   if (ui.taskMemoFor === t.id) {
     h += '<div class="memo-form"><textarea id="taskMemoText" placeholder="メモを入力">' + esc(ui.taskMemoText) + '</textarea>'
@@ -465,7 +470,12 @@ function memoSection(p) {
   var ms = state.memos.filter(function(m){ return m.projectId === p.id; });
   var h = '<div class="memo-sec"><div class="memo-head">メモ</div>';
   ms.forEach(function(m){
-    h += '<div class="memo-item"><span class="memo-text">' + esc(m.text) + '</span><button class="memo-del" data-act="delmemo" data-id="' + m.id + '">削除</button></div>';
+    if (ui.editMemoFor === m.id) {
+      h += '<div class="memo-form"><textarea id="editMemoText" placeholder="メモを入力">' + esc(ui.editMemoText) + '</textarea>'
+        + '<div class="row"><button class="add" data-act="savememo" data-id="' + m.id + '">保存</button><button class="cancel" data-act="canceleditmemo">やめる</button></div></div>';
+    } else {
+      h += '<div class="memo-item"><span class="memo-text">' + esc(m.text) + '</span><button class="memo-del" data-act="editmemo" data-id="' + m.id + '">編集</button><button class="memo-del" data-act="delmemo" data-id="' + m.id + '">削除</button></div>';
+    }
   });
   h += '</div>';
   return h;
@@ -660,6 +670,8 @@ mainEl.addEventListener("input", function(ev){
   if (ev.target.id === "formTitle") ui.formTitle = ev.target.value;
   if (ev.target.id === "memoText") ui.memoText = ev.target.value;
   if (ev.target.id === "taskMemoText") ui.taskMemoText = ev.target.value;
+  if (ev.target.id === "editMemoText") ui.editMemoText = ev.target.value;
+  if (ev.target.id === "editTaskMemoText") ui.editTaskMemoText = ev.target.value;
 });
 mainEl.addEventListener("click", async function(ev){
   if (suppressClick) { suppressClick = false; return; }
@@ -816,6 +828,28 @@ mainEl.addEventListener("click", async function(ev){
     cacheSave(); render();
     bgSync(function(){ return q(sb.from("task_memos").delete().eq("id", id)); });
   }
+  else if (act === "edittaskmemo") {
+    var etm = null;
+    state.taskMemos.forEach(function(m){ if (m.id === id) etm = m; });
+    ui.editTaskMemoFor = id; ui.editTaskMemoText = etm ? etm.text : "";
+    render();
+  }
+  else if (act === "canceledittaskmemo") { ui.editTaskMemoFor = null; ui.editTaskMemoText = ""; render(); }
+  else if (act === "savetaskmemo") {
+    var stmText = ui.editTaskMemoText.trim();
+    var stm = null;
+    state.taskMemos.forEach(function(m){ if (m.id === id) stm = m; });
+    var stmTask = null;
+    if (stm) state.tasks.forEach(function(t){ if (t.id === stm.taskId) stmTask = t; });
+    var stmPid = stmTask ? stmTask.projectId : null;
+    ui.editTaskMemoFor = null; ui.editTaskMemoText = "";
+    if (stm && stmText) {
+      stm.text = stmText;
+      cacheSave();
+      bgSync(function(){ return q(sb.from("task_memos").update({ text: stmText }).eq("id", id)); });
+    }
+    if (ui.view === "project" && stmPid != null) renderAnchored(stmPid); else render();
+  }
   else if (act === "openmemo") { ui.memoFor = id; ui.memoText = ""; render(); }
   else if (act === "closememo") { ui.memoFor = null; ui.memoText = ""; render(); }
   else if (act === "submitmemo") {
@@ -834,6 +868,26 @@ mainEl.addEventListener("click", async function(ev){
     state.memos = state.memos.filter(function(m){ return m.id !== id; });
     cacheSave(); render();
     bgSync(function(){ return q(sb.from("memos").delete().eq("id", id)); });
+  }
+  else if (act === "editmemo") {
+    var emm = null;
+    state.memos.forEach(function(m){ if (m.id === id) emm = m; });
+    ui.editMemoFor = id; ui.editMemoText = emm ? emm.text : "";
+    render();
+  }
+  else if (act === "canceleditmemo") { ui.editMemoFor = null; ui.editMemoText = ""; render(); }
+  else if (act === "savememo") {
+    var smText = ui.editMemoText.trim();
+    var smm = null;
+    state.memos.forEach(function(m){ if (m.id === id) smm = m; });
+    var smPid = smm ? smm.projectId : null;
+    ui.editMemoFor = null; ui.editMemoText = "";
+    if (smm && smText) {
+      smm.text = smText;
+      cacheSave();
+      bgSync(function(){ return q(sb.from("memos").update({ text: smText }).eq("id", id)); });
+    }
+    if (smPid != null) renderAnchored(smPid); else render();
   }
   else if (act === "atoggle") { if (closedA[v]) delete closedA[v]; else closedA[v] = true; saveUi(); render(); }
   else if (act === "closeform") { ui.formFor = null; ui.editFor = null; ui.formTitle = ""; ui.formError = ""; render(); }

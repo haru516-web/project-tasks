@@ -453,7 +453,7 @@ function taskMemoSection(t) {
       h += '<div class="memo-form"><textarea id="editTaskMemoText" placeholder="メモを入力">' + esc(ui.editTaskMemoText) + '</textarea>'
         + '<div class="row"><button class="add" data-act="savetaskmemo" data-id="' + m.id + '">保存</button><button class="cancel" data-act="canceledittaskmemo">やめる</button></div></div>';
     } else {
-      h += '<div class="memo-item"><span class="memo-text">' + esc(m.text) + '</span><button class="memo-del" data-act="edittaskmemo" data-id="' + m.id + '">編集</button><button class="memo-del" data-act="deltaskmemo" data-id="' + m.id + '">削除</button></div>';
+      h += '<div class="memo-item"><span class="memo-text">・' + esc(String(m.text).replace(/^・\s*/, '')) + '</span><button class="memo-del" data-act="edittaskmemo" data-id="' + m.id + '">編集</button><button class="memo-del" data-act="deltaskmemo" data-id="' + m.id + '">削除</button></div>';
     }
   });
   if (ui.taskMemoFor === t.id) {
@@ -474,7 +474,7 @@ function memoSection(p) {
       h += '<div class="memo-form"><textarea id="editMemoText" placeholder="メモを入力">' + esc(ui.editMemoText) + '</textarea>'
         + '<div class="row"><button class="add" data-act="savememo" data-id="' + m.id + '">保存</button><button class="cancel" data-act="canceleditmemo">やめる</button></div></div>';
     } else {
-      h += '<div class="memo-item"><span class="memo-text">' + esc(m.text) + '</span><button class="memo-del" data-act="editmemo" data-id="' + m.id + '">編集</button><button class="memo-del" data-act="delmemo" data-id="' + m.id + '">削除</button></div>';
+      h += '<div class="memo-item"><span class="memo-text">・' + esc(String(m.text).replace(/^・\s*/, '')) + '</span><button class="memo-del" data-act="editmemo" data-id="' + m.id + '">編集</button><button class="memo-del" data-act="delmemo" data-id="' + m.id + '">削除</button></div>';
     }
   });
   h += '</div>';

@@ -231,7 +231,8 @@ try { savedUi = JSON.parse(localStorage.getItem(UIKEY) || "{}"); } catch(e) { sa
 var closedA = savedUi.closedA || {};
 var hideDone = savedUi.hideDone || {};
 var doneOpen = savedUi.doneOpen || {};
-function saveUi(){ try { localStorage.setItem(UIKEY, JSON.stringify({ closedA: closedA, hideDone: hideDone, doneOpen: doneOpen })); } catch(e){} }
+var holdOpen = savedUi.holdOpen || {};
+function saveUi(){ try { localStorage.setItem(UIKEY, JSON.stringify({ closedA: closedA, hideDone: hideDone, doneOpen: doneOpen, holdOpen: holdOpen })); } catch(e){} }
 var ui = { memoFor: null, memoText: "", taskMemoFor: null, taskMemoText: "", view: "project", formFor: null, editFor: null, formTitle: "", formStatus: "normal", formAssignee: "unassigned", formPriority: "none", formError: "", delConfirm: null, delTaskConfirm: null, editProjFor: null, editMemoFor: null, editMemoText: "", editTaskMemoFor: null, editTaskMemoText: "", completing: {} };
 
 // localStorage is now only a backup cache of the last known Supabase state.
@@ -624,7 +625,13 @@ function render() {
         h += '<div class="card">';
         h += addArea(p);
         if (!ts.length) h += '<div class="empty">タスクなし</div>';
-        if (ats.length) { h += '<div class="tasks-active">'; sortByPrio(ats).forEach(function(t){ h += taskRow(t, false); }); h += '</div>'; }
+        var nonHold = ats.filter(function(t){ return !t.hold; });
+        if (nonHold.length) { h += '<div class="tasks-active">'; sortByPrio(nonHold).forEach(function(t){ h += taskRow(t, false); }); h += '</div>'; }
+        var hts = ats.filter(function(t){ return t.hold; });
+        if (hts.length) {
+          h += '<button class="done-head" data-act="toggleholdopen" data-id="' + p.id + '"><span class="chev-s">' + (holdOpen[p.id] ? '▼' : '▶') + '</span>保留（' + hts.length + '件）</button>';
+          if (holdOpen[p.id]) { h += '<div class="tasks-hold">'; hts.forEach(function(t){ h += taskRow(t, false); }); h += '</div>'; }
+        }
         var dts = ts.filter(function(t){ return t.done; });
         if (dts.length) {
           h += '<button class="done-head" data-act="toggledoneopen" data-id="' + p.id + '"><span class="chev-s">' + (doneOpen[p.id] ? '▼' : '▶') + '</span>対応済み（' + dts.length + '件）</button>';
@@ -699,6 +706,7 @@ mainEl.addEventListener("click", async function(ev){
   var v = el.getAttribute("data-v");
   if (act === "tab") { ui.view = v; render(); }
   else if (act === "toggledoneopen") { if (doneOpen[id]) delete doneOpen[id]; else doneOpen[id] = true; saveUi(); renderAnchored(id); }
+  else if (act === "toggleholdopen") { if (holdOpen[id]) delete holdOpen[id]; else holdOpen[id] = true; saveUi(); renderAnchored(id); }
   else if (act === "toggle") {
     var tp = null;
     state.projects.forEach(function(p){ if (p.id === id) { p.open = !p.open; tp = p; } });
@@ -986,15 +994,15 @@ function endDrag(){
   suppressClick = true;
   setTimeout(function(){ suppressClick = false; }, 80);
   if (d.kind === "task") {
-    var card = d.el.parentElement;
     var sec = d.el.closest(".project");
     var pid = sec ? parseInt(sec.getAttribute("data-pid"), 10) : null;
     var ids = [];
-    card.querySelectorAll(".task").forEach(function(n){ var inp = n.querySelector("[data-act='done']"); if (inp) ids.push(parseInt(inp.getAttribute("data-id"), 10)); });
+    if (sec) sec.querySelectorAll(".task").forEach(function(n){ var inp = n.querySelector("[data-act='done']"); if (inp) ids.push(parseInt(inp.getAttribute("data-id"), 10)); });
     if (pid !== null && ids.length) {
       var byId = {}; state.tasks.forEach(function(t){ byId[t.id] = t; });
       var seq = ids.map(function(i){ return byId[i]; }).filter(Boolean);
-      seq = seq.concat(state.tasks.filter(function(x){ return x.projectId === pid && x.done; }));
+      var seenIds = {}; ids.forEach(function(i){ seenIds[i] = true; });
+      seq = seq.concat(state.tasks.filter(function(x){ return x.projectId === pid && !seenIds[x.id]; }));
       var k = 0;
       state.tasks = state.tasks.map(function(t){ return t.projectId === pid ? seq[k++] : t; });
       cacheSave(); render();

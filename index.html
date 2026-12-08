@@ -128,6 +128,7 @@
   .tmemo-toggle .chev-s { font-size:9px; }
   .memo-item { display:flex; gap:8px; align-items:flex-start; padding:6px 0; }
   .memo-text { flex:1; font-size:14px; white-space:pre-wrap; word-break:break-word; line-height:1.55; }
+  .memo-text a { color:var(--accent); text-decoration:underline; word-break:break-all; }
   .memo-del { flex:none; background:none; border:1px solid var(--border); color:var(--dim); border-radius:7px; font-size:11px; padding:3px 8px; cursor:pointer; }
   .memo-add-row { background:none; border:none; color:var(--accent); font-size:13px; padding:4px 0; cursor:pointer; }
   .memo-form textarea { width:100%; background:var(--bg); border:1px solid var(--border); border-radius:10px; color:var(--text); padding:9px; font-size:15px; font-family:inherit; min-height:64px; }
@@ -260,6 +261,20 @@ function seedLocal(){
 }
 
 function esc(s){ return String(s).replace(/[&<>"']/g, function(c){ return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]; }); }
+function memoHtml(text){
+  // Display text for a memo: bullet at the head, and any http(s) URL in the
+  // text becomes a tappable link. The stored text stays plain (editing shows
+  // the raw URL); trailing Japanese punctuation/brackets are not part of the URL.
+  var s = String(text).replace(/^・\s*/, '');
+  var parts = s.split(/(https?:\/\/[A-Za-z0-9\-._~:\/?#\[\]@!$&*+,;=%]+)/g);
+  var out = parts.map(function(part){
+    if (!/^https?:\/\//.test(part)) return esc(part);
+    var url = part, trail = "";
+    while (url.length > 8 && /[.,;:!?]$/.test(url)) { trail = url.slice(-1) + trail; url = url.slice(0, -1); }
+    return '<a href="' + esc(url) + '" target="_blank" rel="noopener noreferrer">' + esc(url) + '</a>' + esc(trail);
+  }).join("");
+  return '・' + out;
+}
 function projTasks(pid){ return state.tasks.filter(function(t){ return t.projectId === pid; }); }
 function projName(pid){ for (var i=0;i<state.projects.length;i++) if (state.projects[i].id===pid) return state.projects[i].name; return ""; }
 function holdCount(ts){ return ts.filter(function(t){ return t.hold; }).length; }
@@ -465,7 +480,7 @@ function taskMemoSection(t) {
         h += '<div class="memo-form"><textarea id="editTaskMemoText" placeholder="メモを入力">' + esc(ui.editTaskMemoText) + '</textarea>'
           + '<div class="row"><button class="add" data-act="savetaskmemo" data-id="' + m.id + '">保存</button><button class="cancel" data-act="canceledittaskmemo">やめる</button></div></div>';
       } else {
-        h += '<div class="memo-item"><span class="memo-text">・' + esc(String(m.text).replace(/^・\s*/, '')) + '</span><button class="memo-del" data-act="edittaskmemo" data-id="' + m.id + '">編集</button><button class="memo-del" data-act="deltaskmemo" data-id="' + m.id + '">削除</button></div>';
+        h += '<div class="memo-item"><span class="memo-text">' + memoHtml(m.text) + '</span><button class="memo-del" data-act="edittaskmemo" data-id="' + m.id + '">編集</button><button class="memo-del" data-act="deltaskmemo" data-id="' + m.id + '">削除</button></div>';
       }
     });
     if (ui.taskMemoFor === t.id) {
@@ -489,7 +504,7 @@ function memoSection(p) {
         h += '<div class="memo-form"><textarea id="editMemoText" placeholder="メモを入力">' + esc(ui.editMemoText) + '</textarea>'
           + '<div class="row"><button class="add" data-act="savememo" data-id="' + m.id + '">保存</button><button class="cancel" data-act="canceleditmemo">やめる</button></div></div>';
       } else {
-        h += '<div class="memo-item"><span class="memo-text">・' + esc(String(m.text).replace(/^・\s*/, '')) + '</span><button class="memo-del" data-act="editmemo" data-id="' + m.id + '">編集</button><button class="memo-del" data-act="delmemo" data-id="' + m.id + '">削除</button></div>';
+        h += '<div class="memo-item"><span class="memo-text">' + memoHtml(m.text) + '</span><button class="memo-del" data-act="editmemo" data-id="' + m.id + '">編集</button><button class="memo-del" data-act="delmemo" data-id="' + m.id + '">削除</button></div>';
       }
     });
   }

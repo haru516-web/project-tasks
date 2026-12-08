@@ -122,6 +122,10 @@
   .g-count { border:1px solid var(--border); background:var(--surface); color:var(--dim); border-radius:999px; font-size:12px; padding:2px 10px; }
   .memo-sec { border-top:1px solid var(--border); padding:10px 16px 12px; }
   .memo-head { font-size:12px; color:var(--dim); font-weight:700; letter-spacing:.04em; margin-bottom:6px; }
+  .memo-toggle { display:flex; align-items:center; gap:8px; width:100%; background:none; border:none; color:var(--dim); font-size:12px; font-weight:700; letter-spacing:.04em; padding:2px 0 6px; cursor:pointer; text-align:left; }
+  .memo-toggle .chev-s { font-size:10px; }
+  .tmemo-toggle { display:flex; align-items:center; gap:6px; width:100%; background:none; border:none; color:var(--dim); font-size:12px; font-weight:700; padding:2px 0 4px; cursor:pointer; text-align:left; }
+  .tmemo-toggle .chev-s { font-size:9px; }
   .memo-item { display:flex; gap:8px; align-items:flex-start; padding:6px 0; }
   .memo-text { flex:1; font-size:14px; white-space:pre-wrap; word-break:break-word; line-height:1.55; }
   .memo-del { flex:none; background:none; border:1px solid var(--border); color:var(--dim); border-radius:7px; font-size:11px; padding:3px 8px; cursor:pointer; }
@@ -232,7 +236,9 @@ var closedA = savedUi.closedA || {};
 var hideDone = savedUi.hideDone || {};
 var doneOpen = savedUi.doneOpen || {};
 var holdOpen = savedUi.holdOpen || {};
-function saveUi(){ try { localStorage.setItem(UIKEY, JSON.stringify({ closedA: closedA, hideDone: hideDone, doneOpen: doneOpen, holdOpen: holdOpen })); } catch(e){} }
+var projMemoOpen = savedUi.projMemoOpen || {};
+var taskMemoOpen = savedUi.taskMemoOpen || {};
+function saveUi(){ try { localStorage.setItem(UIKEY, JSON.stringify({ closedA: closedA, hideDone: hideDone, doneOpen: doneOpen, holdOpen: holdOpen, projMemoOpen: projMemoOpen, taskMemoOpen: taskMemoOpen })); } catch(e){} }
 var ui = { memoFor: null, memoText: "", taskMemoFor: null, taskMemoText: "", view: "project", formFor: null, editFor: null, formTitle: "", formStatus: "normal", formAssignee: "unassigned", formPriority: "none", formError: "", delConfirm: null, delTaskConfirm: null, editProjFor: null, editMemoFor: null, editMemoText: "", editTaskMemoFor: null, editTaskMemoText: "", completing: {} };
 
 // localStorage is now only a backup cache of the last known Supabase state.
@@ -449,19 +455,25 @@ function taskRow(t, showProj) {
 function taskMemoSection(t) {
   var ms = state.taskMemos.filter(function(m){ return m.taskId === t.id; });
   var h = '<div class="tmemo-sec">';
-  ms.forEach(function(m){
-    if (ui.editTaskMemoFor === m.id) {
-      h += '<div class="memo-form"><textarea id="editTaskMemoText" placeholder="メモを入力">' + esc(ui.editTaskMemoText) + '</textarea>'
-        + '<div class="row"><button class="add" data-act="savetaskmemo" data-id="' + m.id + '">保存</button><button class="cancel" data-act="canceledittaskmemo">やめる</button></div></div>';
+  var open = !!taskMemoOpen[t.id] || ui.taskMemoFor === t.id || ms.some(function(m){ return ui.editTaskMemoFor === m.id; });
+  if (ms.length) {
+    h += '<button class="tmemo-toggle" data-act="toggletaskmemoopen" data-id="' + t.id + '"><span class="chev-s">' + (open ? '▼' : '▶') + '</span>メモ（' + ms.length + '件）</button>';
+  }
+  if (!ms.length || open) {
+    ms.forEach(function(m){
+      if (ui.editTaskMemoFor === m.id) {
+        h += '<div class="memo-form"><textarea id="editTaskMemoText" placeholder="メモを入力">' + esc(ui.editTaskMemoText) + '</textarea>'
+          + '<div class="row"><button class="add" data-act="savetaskmemo" data-id="' + m.id + '">保存</button><button class="cancel" data-act="canceledittaskmemo">やめる</button></div></div>';
+      } else {
+        h += '<div class="memo-item"><span class="memo-text">・' + esc(String(m.text).replace(/^・\s*/, '')) + '</span><button class="memo-del" data-act="edittaskmemo" data-id="' + m.id + '">編集</button><button class="memo-del" data-act="deltaskmemo" data-id="' + m.id + '">削除</button></div>';
+      }
+    });
+    if (ui.taskMemoFor === t.id) {
+      h += '<div class="memo-form"><textarea id="taskMemoText" placeholder="メモを入力">' + esc(ui.taskMemoText) + '</textarea>'
+        + '<div class="row"><button class="add" data-act="submittaskmemo" data-id="' + t.id + '">メモを追加</button><button class="cancel" data-act="closetaskmemo">やめる</button></div></div>';
     } else {
-      h += '<div class="memo-item"><span class="memo-text">・' + esc(String(m.text).replace(/^・\s*/, '')) + '</span><button class="memo-del" data-act="edittaskmemo" data-id="' + m.id + '">編集</button><button class="memo-del" data-act="deltaskmemo" data-id="' + m.id + '">削除</button></div>';
+      h += '<button class="memo-add-row" data-act="opentaskmemo" data-id="' + t.id + '">＋ メモを追加</button>';
     }
-  });
-  if (ui.taskMemoFor === t.id) {
-    h += '<div class="memo-form"><textarea id="taskMemoText" placeholder="メモを入力">' + esc(ui.taskMemoText) + '</textarea>'
-      + '<div class="row"><button class="add" data-act="submittaskmemo" data-id="' + t.id + '">メモを追加</button><button class="cancel" data-act="closetaskmemo">やめる</button></div></div>';
-  } else {
-    h += '<button class="memo-add-row" data-act="opentaskmemo" data-id="' + t.id + '">＋ メモを追加</button>';
   }
   h += '</div>';
   return h;
@@ -469,15 +481,18 @@ function taskMemoSection(t) {
 
 function memoSection(p) {
   var ms = state.memos.filter(function(m){ return m.projectId === p.id; });
-  var h = '<div class="memo-sec"><div class="memo-head">メモ</div>';
-  ms.forEach(function(m){
-    if (ui.editMemoFor === m.id) {
-      h += '<div class="memo-form"><textarea id="editMemoText" placeholder="メモを入力">' + esc(ui.editMemoText) + '</textarea>'
-        + '<div class="row"><button class="add" data-act="savememo" data-id="' + m.id + '">保存</button><button class="cancel" data-act="canceleditmemo">やめる</button></div></div>';
-    } else {
-      h += '<div class="memo-item"><span class="memo-text">・' + esc(String(m.text).replace(/^・\s*/, '')) + '</span><button class="memo-del" data-act="editmemo" data-id="' + m.id + '">編集</button><button class="memo-del" data-act="delmemo" data-id="' + m.id + '">削除</button></div>';
-    }
-  });
+  var open = !!projMemoOpen[p.id] || ms.some(function(m){ return ui.editMemoFor === m.id; });
+  var h = '<div class="memo-sec"><button class="memo-toggle" data-act="togglememoopen" data-id="' + p.id + '"><span class="chev-s">' + (open ? '▼' : '▶') + '</span>メモ（' + ms.length + '件）</button>';
+  if (open) {
+    ms.forEach(function(m){
+      if (ui.editMemoFor === m.id) {
+        h += '<div class="memo-form"><textarea id="editMemoText" placeholder="メモを入力">' + esc(ui.editMemoText) + '</textarea>'
+          + '<div class="row"><button class="add" data-act="savememo" data-id="' + m.id + '">保存</button><button class="cancel" data-act="canceleditmemo">やめる</button></div></div>';
+      } else {
+        h += '<div class="memo-item"><span class="memo-text">・' + esc(String(m.text).replace(/^・\s*/, '')) + '</span><button class="memo-del" data-act="editmemo" data-id="' + m.id + '">編集</button><button class="memo-del" data-act="delmemo" data-id="' + m.id + '">削除</button></div>';
+      }
+    });
+  }
   h += '</div>';
   return h;
 }
@@ -707,6 +722,8 @@ mainEl.addEventListener("click", async function(ev){
   if (act === "tab") { ui.view = v; render(); }
   else if (act === "toggledoneopen") { if (doneOpen[id]) delete doneOpen[id]; else doneOpen[id] = true; saveUi(); renderAnchored(id); }
   else if (act === "toggleholdopen") { if (holdOpen[id]) delete holdOpen[id]; else holdOpen[id] = true; saveUi(); renderAnchored(id); }
+  else if (act === "togglememoopen") { if (projMemoOpen[id]) delete projMemoOpen[id]; else projMemoOpen[id] = true; saveUi(); renderAnchored(id); }
+  else if (act === "toggletaskmemoopen") { if (taskMemoOpen[id]) delete taskMemoOpen[id]; else taskMemoOpen[id] = true; saveUi(); render(); }
   else if (act === "toggle") {
     var tp = null;
     state.projects.forEach(function(p){ if (p.id === id) { p.open = !p.open; tp = p; } });
@@ -817,6 +834,7 @@ mainEl.addEventListener("click", async function(ev){
     var tpid = tmt ? tmt.projectId : null;
     ui.taskMemoFor = null; ui.taskMemoText = "";
     if (!tmtext) { if (ui.view === "project" && tpid != null) renderAnchored(tpid); else render(); return; }
+    taskMemoOpen[id] = true; saveUi();
     var tmOrder = state.taskMemos.filter(function(m){ return m.taskId === id; }).length;
     if (!sb) {
       state.taskMemos.push({ id: Date.now(), taskId: id, text: tmtext });
@@ -864,6 +882,7 @@ mainEl.addEventListener("click", async function(ev){
     var mtext = ui.memoText.trim();
     ui.memoFor = null; ui.memoText = "";
     if (!mtext) { renderAnchored(id); return; }
+    projMemoOpen[id] = true; saveUi();
     var mOrder = state.memos.filter(function(m){ return m.projectId === id; }).length;
     if (!sb) { state.memos.push({ id: Date.now(), projectId: id, text: mtext }); cacheSave(); setSync("offline"); renderAnchored(id); return; }
     setSync("syncing");

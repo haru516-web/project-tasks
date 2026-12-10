@@ -104,6 +104,7 @@
   .manage-btn { flex:none; background:transparent; border:1px solid var(--border); color:var(--dim); border-radius:999px; font-size:12px; padding:6px 12px; cursor:pointer; }
   .manage-btn.on { border-color:var(--accent); color:var(--accent-text); background:var(--accent); font-weight:600; }
   .badge-manage { display:inline-block; background:var(--accent); color:var(--accent-text); font-size:11px; font-weight:600; border-radius:6px; padding:1px 7px; margin-left:8px; vertical-align:2px; }
+  .wnum { flex:none; width:26px; height:26px; border-radius:999px; background:var(--work-strong); color:#fff; font-size:13px; font-weight:700; display:inline-flex; align-items:center; justify-content:center; margin-top:1px; }
   .pill .dot { width:8px; height:8px; border-radius:999px; flex:none; }
   .proj-pill { border:1px solid var(--border); color:var(--dim); font-size:12px; border-radius:999px; padding:3px 10px; }
   .hold-btn { flex:none; background:transparent; border:1px solid var(--border); color:var(--dim); border-radius:999px; font-size:12px; padding:6px 12px; cursor:pointer; }
@@ -299,10 +300,10 @@ function statusOf(t){ return t.working ? "working" : (t.hold ? "hold" : "active"
 
 // --- row <-> local mapping ---
 function rowToProject(r){ return { id: r.id, name: r.name, open: !!r.is_open, nextTaskNumber: (r.next_task_number != null ? r.next_task_number : null) }; }
-function rowToTask(r){ return { id: r.id, projectId: r.project_id, title: r.title, assignee: r.assignee || "unassigned", hold: r.status === "hold", working: r.status === "working", check: !!r.needs_check, inWork: !!r.in_work, priority: r.priority || null, done: !!r.completed, completedAt: r.completed_at || null, number: (r.number != null ? r.number : null) }; }
+function rowToTask(r){ return { id: r.id, projectId: r.project_id, title: r.title, assignee: r.assignee || "unassigned", hold: r.status === "hold", working: r.status === "working", check: !!r.needs_check, inWork: !!r.in_work, workOrder: (r.work_order != null ? r.work_order : null), priority: r.priority || null, done: !!r.completed, completedAt: r.completed_at || null, number: (r.number != null ? r.number : null) }; }
 function rowToMemo(r){ return { id: r.id, projectId: r.project_id, text: r.text, checked: !!r.checked }; }
 function rowToTaskMemo(r){ return { id: r.id, taskId: r.task_id, text: r.text, checked: !!r.checked }; }
-function taskToRow(t, sortOrder){ return { project_id: t.projectId, title: t.title, assignee: t.assignee || "unassigned", status: t.working ? "working" : (t.hold ? "hold" : "active"), needs_check: !!t.check, in_work: !!t.inWork, priority: t.priority || null, completed: !!t.done, completed_at: t.done ? (t.completedAt || new Date().toISOString()) : null, number: (t.number != null ? t.number : null), sort_order: sortOrder }; }
+function taskToRow(t, sortOrder){ return { project_id: t.projectId, title: t.title, assignee: t.assignee || "unassigned", status: t.working ? "working" : (t.hold ? "hold" : "active"), needs_check: !!t.check, in_work: !!t.inWork, work_order: (t.workOrder != null ? t.workOrder : null), priority: t.priority || null, completed: !!t.done, completed_at: t.done ? (t.completedAt || new Date().toISOString()) : null, number: (t.number != null ? t.number : null), sort_order: sortOrder }; }
 function nextNumberFor(pid){
   var proj = null;
   state.projects.forEach(function(p){ if (p.id === pid) proj = p; });
@@ -421,6 +422,21 @@ function persistTaskOrder(pid){
   var seq = projTasks(pid);
   return Promise.all(seq.map(function(t, i){ return dbUpdateTask(t.id, { sort_order: i }); }));
 }
+function persistWorkOrder(orderedTasks){
+  return Promise.all(orderedTasks.map(function(t, i){ return dbUpdateTask(t.id, { work_order: i + 1 }); }));
+}
+function sortWork(ts) {
+  // Work-management order: manual work_order first (set by drag); tasks not
+  // yet ordered fall back to priority rank, keeping their existing order.
+  var rank = { red: 0, yellow: 1, green: 2 };
+  return ts.slice().sort(function(a, b){
+    var ao = a.workOrder != null ? a.workOrder : null, bo = b.workOrder != null ? b.workOrder : null;
+    if (ao !== null && bo !== null) return ao - bo;
+    if (ao !== null) return -1;
+    if (bo !== null) return 1;
+    return (rank[a.priority] !== undefined ? rank[a.priority] : 3) - (rank[b.priority] !== undefined ? rank[b.priority] : 3);
+  });
+}
 function persistProjectOrder(){
   return Promise.all(state.projects.map(function(p, i){ return dbUpdateProject(p.id, { sort_order: i }); }));
 }
@@ -451,11 +467,12 @@ async function bgSync(dbFn){
 }
 </script>
 <script>
-function taskRow(t, showProj) {
+function taskRow(t, showProj, wnum) {
   var c = COLOR[t.assignee] || "#9ca3af";
   var done = !!t.done;
   var cls = "task" + (done ? " done" : (t.hold ? " held" : (t.working ? " working" : ""))) + ((!done && t.check) ? " check" : "") + ((t.priority && PRIO[t.priority] && !t.hold && !done) ? " prio-" + t.priority : "");
   var h = '<div class="' + cls + '">'
+    + (wnum != null ? '<span class="wnum">' + wnum + '</span>' : '')
     + '<input type="checkbox" data-act="done" data-id="' + t.id + '"' + (done ? " checked" : "") + '>'
     + '<div class="t-main">' + (t.number != null ? '<span class="tnum">#' + t.number + '</span>' : '') + '<span class="t-title">' + esc(t.title) + '</span>';
   if (!done && t.priority && PRIO[t.priority]) h += '<span class="pbadge ' + t.priority + '">' + PRIO[t.priority].label + '</span>';
@@ -655,10 +672,10 @@ function render() {
   if (ui.view === "work") {
     var wts = actAll.filter(function(t){ return t.inWork; });
     h += '<div class="work-h">作業管理のタスク</div>';
-    h += '<div class="card">';
+    h += '<div class="card"><div class="tasks-work">';
     if (!wts.length) h += '<div class="empty">管理に追加されたタスクはありません</div>';
-    sortByPrio(wts).forEach(function(t){ h += taskRow(t, true); });
-    h += '</div>';
+    sortWork(wts).forEach(function(t, i){ h += taskRow(t, true, i + 1); });
+    h += '</div></div>';
     var pick = actAll.filter(function(t){ return !t.inWork; });
     h += '<div class="card work-pick-wrap">';
     h += '<button class="done-head" data-act="toggleworkpick"><span class="chev-s">' + (ui.workPickOpen ? '▼' : '▶') + '</span>管理に追加するタスクを選ぶ（' + pick.length + '件）</button>';
@@ -1043,7 +1060,7 @@ mainEl.addEventListener("pointerdown", function(ev){
   var taskEl = ev.target.closest ? ev.target.closest(".task") : null;
   var headEl = ev.target.closest ? ev.target.closest("[data-head]") : null;
   var kind = null, el = null;
-  if (taskEl && ui.view === "project" && !taskEl.classList.contains("done")) { kind = "task"; el = taskEl; }
+  if (taskEl && !taskEl.classList.contains("done") && (ui.view === "project" || (ui.view === "work" && taskEl.closest(".tasks-work")))) { kind = "task"; el = taskEl; }
   else if (headEl) { kind = "project"; el = headEl.closest(".project"); }
   if (!el) return;
   pendingDrag = { kind: kind, el: el, sx: ev.clientX, sy: ev.clientY, timer: null };
@@ -1095,6 +1112,17 @@ function endDrag(){
   suppressClick = true;
   setTimeout(function(){ suppressClick = false; }, 80);
   if (d.kind === "task") {
+    var wwrap = d.el.closest(".tasks-work");
+    if (ui.view === "work" && wwrap) {
+      var wids = [];
+      wwrap.querySelectorAll(".task").forEach(function(n){ var inp = n.querySelector("[data-act='done']"); if (inp) wids.push(parseInt(inp.getAttribute("data-id"), 10)); });
+      var wbyId = {}; state.tasks.forEach(function(t){ wbyId[t.id] = t; });
+      var wseq = wids.map(function(i){ return wbyId[i]; }).filter(Boolean);
+      wseq.forEach(function(t, i){ t.workOrder = i + 1; });
+      cacheSave(); render();
+      bgSync(function(){ return persistWorkOrder(wseq); });
+      return;
+    }
     var sec = d.el.closest(".project");
     var pid = sec ? parseInt(sec.getAttribute("data-pid"), 10) : null;
     var ids = [];

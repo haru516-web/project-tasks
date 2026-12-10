@@ -100,7 +100,10 @@
   .meta { display:flex; flex-wrap:wrap; gap:6px; margin-top:6px; align-items:center; }
   .pill { display:inline-flex; align-items:center; gap:6px; font-size:12px; border-radius:999px; padding:3px 10px; white-space:nowrap; }
   .t-actions { display:flex; gap:8px; flex-wrap:wrap; margin-top:8px; }
-  .t-actions .hold-btn, .t-actions .work-btn, .t-actions .check-btn { align-self:auto; }
+  .t-actions .hold-btn, .t-actions .work-btn, .t-actions .check-btn, .t-actions .manage-btn { align-self:auto; }
+  .manage-btn { flex:none; background:transparent; border:1px solid var(--border); color:var(--dim); border-radius:999px; font-size:12px; padding:6px 12px; cursor:pointer; }
+  .manage-btn.on { border-color:var(--accent); color:var(--accent-text); background:var(--accent); font-weight:600; }
+  .badge-manage { display:inline-block; background:var(--accent); color:var(--accent-text); font-size:11px; font-weight:600; border-radius:6px; padding:1px 7px; margin-left:8px; vertical-align:2px; }
   .pill .dot { width:8px; height:8px; border-radius:999px; flex:none; }
   .proj-pill { border:1px solid var(--border); color:var(--dim); font-size:12px; border-radius:999px; padding:3px 10px; }
   .hold-btn { flex:none; background:transparent; border:1px solid var(--border); color:var(--dim); border-radius:999px; font-size:12px; padding:6px 12px; cursor:pointer; }
@@ -296,10 +299,10 @@ function statusOf(t){ return t.working ? "working" : (t.hold ? "hold" : "active"
 
 // --- row <-> local mapping ---
 function rowToProject(r){ return { id: r.id, name: r.name, open: !!r.is_open, nextTaskNumber: (r.next_task_number != null ? r.next_task_number : null) }; }
-function rowToTask(r){ return { id: r.id, projectId: r.project_id, title: r.title, assignee: r.assignee || "unassigned", hold: r.status === "hold", working: r.status === "working", check: !!r.needs_check, priority: r.priority || null, done: !!r.completed, completedAt: r.completed_at || null, number: (r.number != null ? r.number : null) }; }
+function rowToTask(r){ return { id: r.id, projectId: r.project_id, title: r.title, assignee: r.assignee || "unassigned", hold: r.status === "hold", working: r.status === "working", check: !!r.needs_check, inWork: !!r.in_work, priority: r.priority || null, done: !!r.completed, completedAt: r.completed_at || null, number: (r.number != null ? r.number : null) }; }
 function rowToMemo(r){ return { id: r.id, projectId: r.project_id, text: r.text, checked: !!r.checked }; }
 function rowToTaskMemo(r){ return { id: r.id, taskId: r.task_id, text: r.text, checked: !!r.checked }; }
-function taskToRow(t, sortOrder){ return { project_id: t.projectId, title: t.title, assignee: t.assignee || "unassigned", status: t.working ? "working" : (t.hold ? "hold" : "active"), needs_check: !!t.check, priority: t.priority || null, completed: !!t.done, completed_at: t.done ? (t.completedAt || new Date().toISOString()) : null, number: (t.number != null ? t.number : null), sort_order: sortOrder }; }
+function taskToRow(t, sortOrder){ return { project_id: t.projectId, title: t.title, assignee: t.assignee || "unassigned", status: t.working ? "working" : (t.hold ? "hold" : "active"), needs_check: !!t.check, in_work: !!t.inWork, priority: t.priority || null, completed: !!t.done, completed_at: t.done ? (t.completedAt || new Date().toISOString()) : null, number: (t.number != null ? t.number : null), sort_order: sortOrder }; }
 function nextNumberFor(pid){
   var proj = null;
   state.projects.forEach(function(p){ if (p.id === pid) proj = p; });
@@ -459,6 +462,7 @@ function taskRow(t, showProj) {
   if (!done && t.hold) h += '<span class="badge-hold">保留</span>';
   if (!done && t.working) h += '<span class="badge-work">対応中</span>';
   if (!done && t.check) h += '<span class="badge-check">要確認</span>';
+  if (!done && t.inWork) h += '<span class="badge-manage">作業管理</span>';
   h += '<div class="meta"><span class="pill" style="background:color-mix(in srgb, ' + c + ' 13%, transparent); color:' + c + '"><span class="dot" style="background:' + c + '"></span>' + esc(LABEL[t.assignee] || t.assignee) + '</span>';
   if (showProj) h += '<span class="proj-pill">' + esc(projName(t.projectId)) + '</span>';
   if (!done) {
@@ -472,7 +476,8 @@ function taskRow(t, showProj) {
   }
   h += '</div>';
   if (!done) {
-    h += '<div class="t-actions"><button class="hold-btn' + (t.hold ? ' on' : '') + '" data-act="hold" data-id="' + t.id + '">' + (t.hold ? '保留を解除' : '保留にする') + '</button>';
+    h += '<div class="t-actions"><button class="manage-btn' + (t.inWork ? ' on' : '') + '" data-act="manage" data-id="' + t.id + '">' + (t.inWork ? '管理から外す' : '管理に追加') + '</button>';
+    h += '<button class="hold-btn' + (t.hold ? ' on' : '') + '" data-act="hold" data-id="' + t.id + '">' + (t.hold ? '保留を解除' : '保留にする') + '</button>';
     h += '<button class="work-btn' + (t.working ? ' on' : '') + '" data-act="work" data-id="' + t.id + '">' + (t.working ? '対応中を解除' : '対応中にする') + '</button>';
     h += '<button class="check-btn' + (t.check ? ' on' : '') + '" data-act="check" data-id="' + t.id + '">' + (t.check ? '要確認を解除' : '要確認にする') + '</button></div>';
   }
@@ -643,20 +648,20 @@ function render() {
     + '<div class="sync-status ' + (SYNC_CLS[syncStatus] || "") + '" id="syncStatus"><span class="sdot"></span>' + esc(SYNC_TEXT[syncStatus] || syncStatus) + '</div>'
     + (syncNote ? '<div class="sync-note">' + esc(syncNote) + '</div>' : '')
     + '</div>'
-    + '<button class="work-entry' + (ui.view==="work" ? ' active' : '') + '" data-act="tab" data-v="work"><span>作業管理</span><span class="work-count">対応中 ' + wc + ' 件</span></button>'
+    + '<button class="work-entry' + (ui.view==="work" ? ' active' : '') + '" data-act="tab" data-v="work"><span>作業管理</span><span class="work-count">管理中 ' + actAll.filter(function(t){ return t.inWork; }).length + ' 件</span></button>'
     + '<div class="tabs"><button class="tab' + (ui.view==="project" ? ' active' : '') + '" data-act="tab" data-v="project">プロジェクト別</button>'
     + '<button class="tab' + (ui.view==="assignee" ? ' active' : '') + '" data-act="tab" data-v="assignee">担当別</button></div>';
 
   if (ui.view === "work") {
-    var wts = actAll.filter(function(t){ return t.working; });
-    h += '<div class="work-h">今やってること（対応中）</div>';
+    var wts = actAll.filter(function(t){ return t.inWork; });
+    h += '<div class="work-h">作業管理のタスク</div>';
     h += '<div class="card">';
-    if (!wts.length) h += '<div class="empty">対応中のタスクはありません</div>';
+    if (!wts.length) h += '<div class="empty">管理に追加されたタスクはありません</div>';
     sortByPrio(wts).forEach(function(t){ h += taskRow(t, true); });
     h += '</div>';
-    var pick = actAll.filter(function(t){ return !t.working; });
+    var pick = actAll.filter(function(t){ return !t.inWork; });
     h += '<div class="card work-pick-wrap">';
-    h += '<button class="done-head" data-act="toggleworkpick"><span class="chev-s">' + (ui.workPickOpen ? '▼' : '▶') + '</span>対応中にするタスクを選ぶ（' + pick.length + '件）</button>';
+    h += '<button class="done-head" data-act="toggleworkpick"><span class="chev-s">' + (ui.workPickOpen ? '▼' : '▶') + '</span>管理に追加するタスクを選ぶ（' + pick.length + '件）</button>';
     if (ui.workPickOpen) {
       if (!pick.length) h += '<div class="empty">選べるタスクはありません</div>';
       state.projects.forEach(function(p){
@@ -820,6 +825,12 @@ mainEl.addEventListener("click", async function(ev){
     state.tasks.forEach(function(t){ if (t.id === id) { t.working = !t.working; if (t.working) t.hold = false; wt = t; } });
     cacheSave(); render();
     if (wt) bgSync(function(){ return dbUpdateTask(id, { status: statusOf(wt) }); });
+  }
+  else if (act === "manage") {
+    var mt = null;
+    state.tasks.forEach(function(t){ if (t.id === id) { t.inWork = !t.inWork; mt = t; } });
+    cacheSave(); render();
+    if (mt) bgSync(function(){ return dbUpdateTask(id, { in_work: !!mt.inWork }); });
   }
   else if (act === "check") {
     var ct = null;

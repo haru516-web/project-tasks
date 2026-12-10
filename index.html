@@ -134,6 +134,8 @@
   .tmemo-toggle .chev-s { font-size:9px; }
   .memo-item { display:flex; gap:8px; align-items:flex-start; padding:6px 0; }
   .memo-text { flex:1; font-size:14px; white-space:pre-wrap; word-break:break-word; line-height:1.55; }
+  .memo-text.checked { text-decoration: line-through; opacity:.55; }
+  .memo-check { width:17px; height:17px; flex:none; margin:2px 0 0; accent-color:var(--accent); cursor:pointer; }
   .memo-text a { color:var(--accent); text-decoration:underline; word-break:break-all; }
   .memo-del { flex:none; background:none; border:1px solid var(--border); color:var(--dim); border-radius:7px; font-size:11px; padding:3px 8px; cursor:pointer; }
   .memo-add-row { background:none; border:none; color:var(--accent); font-size:13px; padding:4px 0; cursor:pointer; }
@@ -290,8 +292,8 @@ function statusOf(t){ return t.working ? "working" : (t.hold ? "hold" : "active"
 // --- row <-> local mapping ---
 function rowToProject(r){ return { id: r.id, name: r.name, open: !!r.is_open, nextTaskNumber: (r.next_task_number != null ? r.next_task_number : null) }; }
 function rowToTask(r){ return { id: r.id, projectId: r.project_id, title: r.title, assignee: r.assignee || "unassigned", hold: r.status === "hold", working: r.status === "working", check: !!r.needs_check, priority: r.priority || null, done: !!r.completed, completedAt: r.completed_at || null, number: (r.number != null ? r.number : null) }; }
-function rowToMemo(r){ return { id: r.id, projectId: r.project_id, text: r.text }; }
-function rowToTaskMemo(r){ return { id: r.id, taskId: r.task_id, text: r.text }; }
+function rowToMemo(r){ return { id: r.id, projectId: r.project_id, text: r.text, checked: !!r.checked }; }
+function rowToTaskMemo(r){ return { id: r.id, taskId: r.task_id, text: r.text, checked: !!r.checked }; }
 function taskToRow(t, sortOrder){ return { project_id: t.projectId, title: t.title, assignee: t.assignee || "unassigned", status: t.working ? "working" : (t.hold ? "hold" : "active"), needs_check: !!t.check, priority: t.priority || null, completed: !!t.done, completed_at: t.done ? (t.completedAt || new Date().toISOString()) : null, number: (t.number != null ? t.number : null), sort_order: sortOrder }; }
 function nextNumberFor(pid){
   var proj = null;
@@ -488,7 +490,7 @@ function taskMemoSection(t) {
         h += '<div class="memo-form"><textarea id="editTaskMemoText" placeholder="メモを入力">' + esc(ui.editTaskMemoText) + '</textarea>'
           + '<div class="row"><button class="add" data-act="savetaskmemo" data-id="' + m.id + '">保存</button><button class="cancel" data-act="canceledittaskmemo">やめる</button></div></div>';
       } else {
-        h += '<div class="memo-item"><span class="memo-text">' + memoHtml(m.text) + '</span><button class="memo-del" data-act="edittaskmemo" data-id="' + m.id + '">編集</button><button class="memo-del" data-act="deltaskmemo" data-id="' + m.id + '">削除</button></div>';
+        h += '<div class="memo-item"><input type="checkbox" class="memo-check" data-act="taskmemocheck" data-id="' + m.id + '"' + (m.checked ? ' checked' : '') + '><span class="memo-text' + (m.checked ? ' checked' : '') + '">' + memoHtml(m.text) + '</span><button class="memo-del" data-act="edittaskmemo" data-id="' + m.id + '">編集</button><button class="memo-del" data-act="deltaskmemo" data-id="' + m.id + '">削除</button></div>';
       }
     });
     if (ui.taskMemoFor === t.id) {
@@ -512,7 +514,7 @@ function memoSection(p) {
         h += '<div class="memo-form"><textarea id="editMemoText" placeholder="メモを入力">' + esc(ui.editMemoText) + '</textarea>'
           + '<div class="row"><button class="add" data-act="savememo" data-id="' + m.id + '">保存</button><button class="cancel" data-act="canceleditmemo">やめる</button></div></div>';
       } else {
-        h += '<div class="memo-item"><span class="memo-text">' + memoHtml(m.text) + '</span><button class="memo-del" data-act="editmemo" data-id="' + m.id + '">編集</button><button class="memo-del" data-act="delmemo" data-id="' + m.id + '">削除</button></div>';
+        h += '<div class="memo-item"><input type="checkbox" class="memo-check" data-act="memocheck" data-id="' + m.id + '"' + (m.checked ? ' checked' : '') + '><span class="memo-text' + (m.checked ? ' checked' : '') + '">' + memoHtml(m.text) + '</span><button class="memo-del" data-act="editmemo" data-id="' + m.id + '">編集</button><button class="memo-del" data-act="delmemo" data-id="' + m.id + '">削除</button></div>';
       }
     });
   }
@@ -796,6 +798,18 @@ mainEl.addEventListener("click", async function(ev){
     state.tasks.forEach(function(t){ if (t.id === id) { t.check = !t.check; ct = t; } });
     cacheSave(); render();
     if (ct) bgSync(function(){ return dbUpdateTask(id, { needs_check: !!ct.check }); });
+  }
+  else if (act === "memocheck") {
+    var mm = null;
+    state.memos.forEach(function(m){ if (m.id === id) { m.checked = !m.checked; mm = m; } });
+    cacheSave(); render();
+    if (mm) bgSync(function(){ return q(sb.from("memos").update({ checked: !!mm.checked }).eq("id", id)); });
+  }
+  else if (act === "taskmemocheck") {
+    var tmm = null;
+    state.taskMemos.forEach(function(m){ if (m.id === id) { m.checked = !m.checked; tmm = m; } });
+    cacheSave(); render();
+    if (tmm) bgSync(function(){ return q(sb.from("task_memos").update({ checked: !!tmm.checked }).eq("id", id)); });
   }
   else if (act === "openform") { ui.formFor = id; ui.editFor = null; ui.formTitle = ""; ui.formStatus = "normal"; ui.formAssignee = "unassigned"; ui.formPriority = "none"; ui.formError = ""; render(); }
   else if (act === "edittask") {

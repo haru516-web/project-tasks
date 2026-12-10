@@ -20,6 +20,7 @@
     --border: #e3e1da; --accent: #0f766e; --accent-text: #ffffff;
     --hold-bg: #e9edf1; --hold-text: #5c6b7a; --hold-strong: #71879c;
     --work-bg: #dbeafe; --work-text: #1e40af; --work-strong: #2563eb;
+    --check-bg: #fee2e2; --check-text: #991b1b; --check-strong: #dc2626;
     --danger: #dc2626;
     --prio-red-bg: #fee2e2; --prio-yellow-bg: #fef9c3; --prio-green-bg: #dcfce7;
   }
@@ -29,6 +30,7 @@
       --border: #33373c; --accent: #2dd4bf; --accent-text: #0b1210;
       --hold-bg: #252c34; --hold-text: #a7b4c0; --hold-strong: #5f7488;
       --work-bg: #16283f; --work-text: #93c5fd; --work-strong: #60a5fa;
+      --check-bg: #3f1d1d; --check-text: #fca5a5; --check-strong: #f87171;
       --danger: #f87171;
       --prio-red-bg: #3d1e22; --prio-yellow-bg: #38300b; --prio-green-bg: #0d2b1a;
     }
@@ -73,6 +75,7 @@
   .task.prio-yellow { background:var(--prio-yellow-bg); }
   .task.prio-green { background:var(--prio-green-bg); }
   .task.working { box-shadow: inset 0 0 0 2px var(--work-strong); }
+  .task.check { box-shadow: inset 0 0 0 2px var(--check-strong); }
   .pbadge { display:inline-block; font-size:11px; font-weight:700; border-radius:6px; padding:1px 7px; margin-left:8px; vertical-align:2px; }
   .pbadge.red { background:#dc2626; color:#fff; }
   .pbadge.yellow { background:#facc15; color:#713f12; }
@@ -88,16 +91,19 @@
   .task.completing .t-title { text-decoration: line-through; color:var(--dim); }
   .badge-hold { display:inline-block; background:var(--hold-strong); color:#fff; font-size:11px; font-weight:600; border-radius:6px; padding:1px 7px; margin-left:8px; vertical-align:2px; }
   .badge-work { display:inline-block; background:var(--work-strong); color:#fff; font-size:11px; font-weight:600; border-radius:6px; padding:1px 7px; margin-left:8px; vertical-align:2px; }
+  .badge-check { display:inline-block; background:var(--check-strong); color:#fff; font-size:11px; font-weight:600; border-radius:6px; padding:1px 7px; margin-left:8px; vertical-align:2px; }
   .meta { display:flex; flex-wrap:wrap; gap:6px; margin-top:6px; align-items:center; }
   .pill { display:inline-flex; align-items:center; gap:6px; font-size:12px; border-radius:999px; padding:3px 10px; white-space:nowrap; }
   .t-actions { display:flex; gap:8px; flex-wrap:wrap; margin-top:8px; }
-  .t-actions .hold-btn, .t-actions .work-btn { align-self:auto; }
+  .t-actions .hold-btn, .t-actions .work-btn, .t-actions .check-btn { align-self:auto; }
   .pill .dot { width:8px; height:8px; border-radius:999px; flex:none; }
   .proj-pill { border:1px solid var(--border); color:var(--dim); font-size:12px; border-radius:999px; padding:3px 10px; }
   .hold-btn { flex:none; background:transparent; border:1px solid var(--border); color:var(--dim); border-radius:999px; font-size:12px; padding:6px 12px; cursor:pointer; }
   .hold-btn.on { border-color:var(--hold-strong); color:var(--hold-text); background:var(--hold-bg); }
   .work-btn { flex:none; background:transparent; border:1px solid var(--border); color:var(--dim); border-radius:999px; font-size:12px; padding:6px 12px; cursor:pointer; }
   .work-btn.on { border-color:var(--work-strong); color:var(--work-text); background:var(--work-bg); }
+  .check-btn { flex:none; background:transparent; border:1px solid var(--border); color:var(--dim); border-radius:999px; font-size:12px; padding:6px 12px; cursor:pointer; }
+  .check-btn.on { border-color:var(--check-strong); color:var(--check-text); background:var(--check-bg); }
   .add-row { width:100%; text-align:left; background:none; border:none; border-top:1px solid var(--border); color:var(--accent); font-size:14px; padding:12px 16px; cursor:pointer; }
   .add-form { border-top:1px solid var(--border); padding:14px 16px; }
   .add-form input[type=text] { width:100%; background:var(--bg); border:1px solid var(--border); border-radius:10px; color:var(--text); padding:10px; font-size:16px; margin-bottom:12px; }
@@ -283,10 +289,10 @@ function statusOf(t){ return t.working ? "working" : (t.hold ? "hold" : "active"
 
 // --- row <-> local mapping ---
 function rowToProject(r){ return { id: r.id, name: r.name, open: !!r.is_open, nextTaskNumber: (r.next_task_number != null ? r.next_task_number : null) }; }
-function rowToTask(r){ return { id: r.id, projectId: r.project_id, title: r.title, assignee: r.assignee || "unassigned", hold: r.status === "hold", working: r.status === "working", priority: r.priority || null, done: !!r.completed, completedAt: r.completed_at || null, number: (r.number != null ? r.number : null) }; }
+function rowToTask(r){ return { id: r.id, projectId: r.project_id, title: r.title, assignee: r.assignee || "unassigned", hold: r.status === "hold", working: r.status === "working", check: !!r.needs_check, priority: r.priority || null, done: !!r.completed, completedAt: r.completed_at || null, number: (r.number != null ? r.number : null) }; }
 function rowToMemo(r){ return { id: r.id, projectId: r.project_id, text: r.text }; }
 function rowToTaskMemo(r){ return { id: r.id, taskId: r.task_id, text: r.text }; }
-function taskToRow(t, sortOrder){ return { project_id: t.projectId, title: t.title, assignee: t.assignee || "unassigned", status: t.working ? "working" : (t.hold ? "hold" : "active"), priority: t.priority || null, completed: !!t.done, completed_at: t.done ? (t.completedAt || new Date().toISOString()) : null, number: (t.number != null ? t.number : null), sort_order: sortOrder }; }
+function taskToRow(t, sortOrder){ return { project_id: t.projectId, title: t.title, assignee: t.assignee || "unassigned", status: t.working ? "working" : (t.hold ? "hold" : "active"), needs_check: !!t.check, priority: t.priority || null, completed: !!t.done, completed_at: t.done ? (t.completedAt || new Date().toISOString()) : null, number: (t.number != null ? t.number : null), sort_order: sortOrder }; }
 function nextNumberFor(pid){
   var proj = null;
   state.projects.forEach(function(p){ if (p.id === pid) proj = p; });
@@ -438,13 +444,14 @@ async function bgSync(dbFn){
 function taskRow(t, showProj) {
   var c = COLOR[t.assignee] || "#9ca3af";
   var done = !!t.done;
-  var cls = "task" + (done ? " done" : (t.hold ? " held" : (t.working ? " working" : ""))) + ((t.priority && PRIO[t.priority] && !t.hold && !done) ? " prio-" + t.priority : "");
+  var cls = "task" + (done ? " done" : (t.hold ? " held" : (t.working ? " working" : ""))) + ((!done && t.check) ? " check" : "") + ((t.priority && PRIO[t.priority] && !t.hold && !done) ? " prio-" + t.priority : "");
   var h = '<div class="' + cls + '">'
     + '<input type="checkbox" data-act="done" data-id="' + t.id + '"' + (done ? " checked" : "") + '>'
     + '<div class="t-main">' + (t.number != null ? '<span class="tnum">#' + t.number + '</span>' : '') + '<span class="t-title">' + esc(t.title) + '</span>';
   if (!done && t.priority && PRIO[t.priority]) h += '<span class="pbadge ' + t.priority + '">' + PRIO[t.priority].label + '</span>';
   if (!done && t.hold) h += '<span class="badge-hold">保留</span>';
   if (!done && t.working) h += '<span class="badge-work">対応中</span>';
+  if (!done && t.check) h += '<span class="badge-check">要確認</span>';
   h += '<div class="meta"><span class="pill" style="background:color-mix(in srgb, ' + c + ' 13%, transparent); color:' + c + '"><span class="dot" style="background:' + c + '"></span>' + esc(LABEL[t.assignee] || t.assignee) + '</span>';
   if (showProj) h += '<span class="proj-pill">' + esc(projName(t.projectId)) + '</span>';
   if (!done) {
@@ -459,7 +466,8 @@ function taskRow(t, showProj) {
   h += '</div>';
   if (!done) {
     h += '<div class="t-actions"><button class="hold-btn' + (t.hold ? ' on' : '') + '" data-act="hold" data-id="' + t.id + '">' + (t.hold ? '保留を解除' : '保留にする') + '</button>';
-    h += '<button class="work-btn' + (t.working ? ' on' : '') + '" data-act="work" data-id="' + t.id + '">' + (t.working ? '対応中を解除' : '対応中にする') + '</button></div>';
+    h += '<button class="work-btn' + (t.working ? ' on' : '') + '" data-act="work" data-id="' + t.id + '">' + (t.working ? '対応中を解除' : '対応中にする') + '</button>';
+    h += '<button class="check-btn' + (t.check ? ' on' : '') + '" data-act="check" data-id="' + t.id + '">' + (t.check ? '要確認を解除' : '要確認にする') + '</button></div>';
   }
   h += taskMemoSection(t);
   h += '</div>';
@@ -782,6 +790,12 @@ mainEl.addEventListener("click", async function(ev){
     state.tasks.forEach(function(t){ if (t.id === id) { t.working = !t.working; if (t.working) t.hold = false; wt = t; } });
     cacheSave(); render();
     if (wt) bgSync(function(){ return dbUpdateTask(id, { status: statusOf(wt) }); });
+  }
+  else if (act === "check") {
+    var ct = null;
+    state.tasks.forEach(function(t){ if (t.id === id) { t.check = !t.check; ct = t; } });
+    cacheSave(); render();
+    if (ct) bgSync(function(){ return dbUpdateTask(id, { needs_check: !!ct.check }); });
   }
   else if (act === "openform") { ui.formFor = id; ui.editFor = null; ui.formTitle = ""; ui.formStatus = "normal"; ui.formAssignee = "unassigned"; ui.formPriority = "none"; ui.formError = ""; render(); }
   else if (act === "edittask") {

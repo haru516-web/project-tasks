@@ -52,6 +52,11 @@
   .tabs { display:flex; background:var(--surface); border:1px solid var(--border); border-radius:12px; padding:4px; gap:4px; margin-bottom:20px; }
   .tab { flex:1; padding:8px; border:none; border-radius:9px; background:transparent; color:var(--dim); font-size:14px; transition: background-color .15s, color .15s; cursor:pointer; }
   .tab.active { background:var(--accent); color:var(--accent-text); font-weight:600; }
+  .work-entry { display:flex; align-items:center; justify-content:space-between; gap:10px; width:100%; background:var(--work-bg); color:var(--work-text); border:2px solid var(--work-strong); border-radius:12px; padding:12px 16px; font-size:16px; font-weight:700; cursor:pointer; margin-bottom:12px; }
+  .work-entry.active { background:var(--work-strong); color:#fff; }
+  .work-entry .work-count { font-size:12px; font-weight:700; border-radius:999px; padding:3px 10px; background:var(--surface); color:var(--work-text); white-space:nowrap; }
+  .work-h { font-size:15px; font-weight:700; margin:2px 0 10px; }
+  .work-pick-wrap { margin-top:18px; }
   .project { margin-bottom:22px; }
   .p-head { display:flex; align-items:center; gap:10px; padding:2px 0 8px; }
   .chev { width:32px; height:32px; flex:none; border-radius:999px; border:1px solid var(--border); background:var(--surface); color:var(--dim); font-size:12px; cursor:pointer; }
@@ -638,10 +643,32 @@ function render() {
     + '<div class="sync-status ' + (SYNC_CLS[syncStatus] || "") + '" id="syncStatus"><span class="sdot"></span>' + esc(SYNC_TEXT[syncStatus] || syncStatus) + '</div>'
     + (syncNote ? '<div class="sync-note">' + esc(syncNote) + '</div>' : '')
     + '</div>'
+    + '<button class="work-entry' + (ui.view==="work" ? ' active' : '') + '" data-act="tab" data-v="work"><span>作業管理</span><span class="work-count">対応中 ' + wc + ' 件</span></button>'
     + '<div class="tabs"><button class="tab' + (ui.view==="project" ? ' active' : '') + '" data-act="tab" data-v="project">プロジェクト別</button>'
     + '<button class="tab' + (ui.view==="assignee" ? ' active' : '') + '" data-act="tab" data-v="assignee">担当別</button></div>';
 
-  if (ui.view === "project") {
+  if (ui.view === "work") {
+    var wts = actAll.filter(function(t){ return t.working; });
+    h += '<div class="work-h">今やってること（対応中）</div>';
+    h += '<div class="card">';
+    if (!wts.length) h += '<div class="empty">対応中のタスクはありません</div>';
+    sortByPrio(wts).forEach(function(t){ h += taskRow(t, true); });
+    h += '</div>';
+    var pick = actAll.filter(function(t){ return !t.working; });
+    h += '<div class="card work-pick-wrap">';
+    h += '<button class="done-head" data-act="toggleworkpick"><span class="chev-s">' + (ui.workPickOpen ? '▼' : '▶') + '</span>対応中にするタスクを選ぶ（' + pick.length + '件）</button>';
+    if (ui.workPickOpen) {
+      if (!pick.length) h += '<div class="empty">選べるタスクはありません</div>';
+      state.projects.forEach(function(p){
+        var pts = pick.filter(function(t){ return t.projectId === p.id; });
+        if (!pts.length) return;
+        h += '<div class="memo-sec"><div class="memo-head">' + esc(p.name) + '</div></div>';
+        sortByPrio(pts).forEach(function(t){ h += taskRow(t, true); });
+      });
+    }
+    h += '</div>';
+  }
+  else if (ui.view === "project") {
     state.projects.forEach(function(p){
       var ts = projTasks(p.id), ats = ts.filter(function(t){ return !t.done; }), m = holdCount(ats), w = workCount(ats);
       h += '<section class="project" data-pid="' + p.id + '"><div class="p-head" data-head="' + p.id + '">'
@@ -745,6 +772,7 @@ mainEl.addEventListener("click", async function(ev){
   var id = parseInt(el.getAttribute("data-id"), 10);
   var v = el.getAttribute("data-v");
   if (act === "tab") { ui.view = v; render(); }
+  else if (act === "toggleworkpick") { ui.workPickOpen = !ui.workPickOpen; render(); }
   else if (act === "toggledoneopen") { if (doneOpen[id]) delete doneOpen[id]; else doneOpen[id] = true; saveUi(); renderAnchored(id); }
   else if (act === "toggleholdopen") { if (holdOpen[id]) delete holdOpen[id]; else holdOpen[id] = true; saveUi(); renderAnchored(id); }
   else if (act === "togglememoopen") { if (projMemoOpen[id]) delete projMemoOpen[id]; else projMemoOpen[id] = true; saveUi(); renderAnchored(id); }

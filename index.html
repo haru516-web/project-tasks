@@ -81,13 +81,20 @@
   .task.prio-green { background:var(--prio-green-bg); }
   .task.working { box-shadow: inset 0 0 0 2px var(--work-strong); }
   .task.check { box-shadow: inset 0 0 0 2px var(--check-strong); }
+  .task.prio-emergency { background:#000; color:#fff; box-shadow: inset 0 0 0 2px #ef4444; }
+  .task.prio-emergency .tnum { color:#9ca3af; }
+  .task.prio-emergency .hold-btn, .task.prio-emergency .work-btn, .task.prio-emergency .check-btn, .task.prio-emergency .memo-del { border-color:rgba(255,255,255,.45); color:#e5e7eb; }
+  .task.prio-emergency .tmemo-sec { border-top-color:rgba(255,255,255,.3); }
   .pbadge { display:inline-block; font-size:11px; font-weight:700; border-radius:6px; padding:1px 7px; margin-left:8px; vertical-align:2px; }
+  .pbadge.emergency { background:#000; color:#f87171; border:1px solid #dc2626; }
   .pbadge.red { background:#dc2626; color:#fff; }
   .pbadge.yellow { background:#facc15; color:#713f12; }
   .pbadge.green { background:#86efac; color:#14532d; }
   .pdots { display:inline-flex; gap:6px; align-items:center; }
   .pdot { width:20px; height:20px; border-radius:999px; border:2px solid var(--border); cursor:pointer; padding:0; }
   .pdot.on { border-color:var(--text); }
+  .pdot-emergency { border-color:#dc2626; }
+  .pdot-emergency.on { border-color:#fff; box-shadow:0 0 0 2px #dc2626; }
   .mv { background:none; border:1px solid var(--border); color:var(--dim); border-radius:7px; font-size:11px; padding:3px 8px; cursor:pointer; }
   .task input[type=checkbox] { width:24px; height:24px; flex:none; margin:0; accent-color:var(--accent); cursor:pointer; }
   .t-main { flex:1; min-width:0; }
@@ -193,7 +200,7 @@ var GROUPS = [
 var LABEL = {}, COLOR = {};
 GROUPS.forEach(function(g){ g.items.forEach(function(it){ LABEL[it[0]] = it[1]; COLOR[it[0]] = g.color; }); });
 var ORDER = Object.keys(LABEL);
-var PRIO = { red: {label:"最重要", color:"#dc2626"}, yellow: {label:"優先", color:"#eab308"}, green: {label:"低優先", color:"#4ade80"} };
+var PRIO = { emergency: {label:"緊急", color:"#000000"}, red: {label:"最重要", color:"#dc2626"}, yellow: {label:"優先", color:"#eab308"}, green: {label:"低優先", color:"#4ade80"} };
 
 var SEED = {
   projects: [
@@ -428,13 +435,13 @@ function persistWorkOrder(orderedTasks){
 function sortWork(ts) {
   // Work-management order: manual work_order first (set by drag); tasks not
   // yet ordered fall back to priority rank, keeping their existing order.
-  var rank = { red: 0, yellow: 1, green: 2 };
+  var rank = { emergency: 0, red: 1, yellow: 2, green: 3 };
   return ts.slice().sort(function(a, b){
     var ao = a.workOrder != null ? a.workOrder : null, bo = b.workOrder != null ? b.workOrder : null;
     if (ao !== null && bo !== null) return ao - bo;
     if (ao !== null) return -1;
     if (bo !== null) return 1;
-    return (rank[a.priority] !== undefined ? rank[a.priority] : 3) - (rank[b.priority] !== undefined ? rank[b.priority] : 3);
+    return (rank[a.priority] !== undefined ? rank[a.priority] : 4) - (rank[b.priority] !== undefined ? rank[b.priority] : 4);
   });
 }
 function persistProjectOrder(){
@@ -483,7 +490,7 @@ function taskRow(t, showProj, wnum) {
   h += '<div class="meta"><span class="pill" style="background:color-mix(in srgb, ' + c + ' 13%, transparent); color:' + c + '"><span class="dot" style="background:' + c + '"></span>' + esc(LABEL[t.assignee] || t.assignee) + '</span>';
   if (showProj) h += '<span class="proj-pill">' + esc(projName(t.projectId)) + '</span>';
   if (!done) {
-    h += '<span class="pdots">' + ["red","yellow","green"].map(function(pc){ return '<button class="pdot' + (t.priority===pc ? ' on' : '') + '" data-act="prio" data-id="' + t.id + '" data-v="' + pc + '" style="background:' + PRIO[pc].color + '" title="優先度: ' + PRIO[pc].label + '"></button>'; }).join("") + '</span>';
+    h += '<span class="pdots">' + ["emergency","red","yellow","green"].map(function(pc){ return '<button class="pdot pdot-' + pc + (t.priority===pc ? ' on' : '') + '" data-act="prio" data-id="' + t.id + '" data-v="' + pc + '" style="background:' + PRIO[pc].color + '" title="優先度: ' + PRIO[pc].label + '"></button>'; }).join("") + '</span>';
   }
   h += '<button class="memo-del" data-act="edittask" data-id="' + t.id + '">編集</button>';
   if (ui.delTaskConfirm === t.id) {
@@ -569,10 +576,10 @@ function addForm(p) {
     + '<button data-act="status" data-v="working" class="' + (isWork ? 'sel-work' : '') + '">対応中</button></div>'
     + '<div class="f-desc">' + (editing ? (isHold ? '保留に設定します。' : (isWork ? '対応中に設定します。' : '通常のタスクに設定します。')) : (isHold ? '保留として追加します。後から「保留を解除」で通常に戻せます。' : (isWork ? '対応中として追加します。後から「対応中を解除」で通常に戻せます。' : '通常のタスクとして追加します。'))) + '</div>';
   h += '<div class="f-label">優先度</div><div class="pills">';
-  [["none","なし","#9ca3af"],["red","最重要","#dc2626"],["yellow","優先","#eab308"],["green","低優先","#4ade80"]].forEach(function(pr){
+  [["none","なし","#9ca3af"],["emergency","緊急","#000000"],["red","最重要","#dc2626"],["yellow","優先","#eab308"],["green","低優先","#4ade80"]].forEach(function(pr){
     var sel = ui.formPriority === pr[0];
-    var style = sel ? ' style="background:' + pr[2] + '; color:' + (pr[0]==="yellow" ? "#713f12" : "#fff") + '; border-color:' + pr[2] + '"' : '';
-    h += '<button class="pill" data-act="fprio" data-v="' + pr[0] + '"' + style + '><span class="dot" style="background:' + pr[2] + '"></span>' + pr[1] + '</button>';
+    var style = sel ? ' style="background:' + pr[2] + '; color:' + (pr[0]==="yellow" ? "#713f12" : "#fff") + '; border-color:' + (pr[0]==="emergency" ? "#dc2626" : pr[2]) + '"' : '';
+    h += '<button class="pill" data-act="fprio" data-v="' + pr[0] + '"' + style + '><span class="dot" style="background:' + pr[2] + (pr[0]==="emergency" ? '; box-shadow: inset 0 0 0 2px #dc2626' : '') + '"></span>' + pr[1] + '</button>';
   });
   h += '</div>';
   GROUPS.forEach(function(g){
@@ -596,15 +603,15 @@ function addForm(p) {
 }
 
 function sortByPrio(ts) {
-  // Display order: non-hold tasks first by priority (red > yellow > green > none),
+  // Display order: non-hold tasks first by priority (emergency > red > yellow > green > none),
   // then hold tasks at the bottom ignoring priority (manual order kept).
   // Completed tasks are rendered separately below both groups.
-  var rank = { red: 0, yellow: 1, green: 2 };
+  var rank = { emergency: 0, red: 1, yellow: 2, green: 3 };
   return ts.slice().sort(function(a, b){
     var ah = a.hold ? 1 : 0, bh = b.hold ? 1 : 0;
     if (ah !== bh) return ah - bh;
     if (ah === 1) return 0;
-    return (rank[a.priority] !== undefined ? rank[a.priority] : 3) - (rank[b.priority] !== undefined ? rank[b.priority] : 3);
+    return (rank[a.priority] !== undefined ? rank[a.priority] : 4) - (rank[b.priority] !== undefined ? rank[b.priority] : 4);
   });
 }
 function moveTask(id, dir) {
